@@ -1,3 +1,4 @@
+const testAdminOptions = { initialAdminPassword: require('node:crypto').randomUUID() };
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -9,7 +10,7 @@ async function setup(t, overrides = {}) {
   const db = await import('../server/database.js');
   const { AIService } = await import('../server/ai/service.js');
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'nav-ai-test-'));
-  db.openDatabase(directory);
+  db.openDatabase(directory, testAdminOptions);
   const settings = { providers: [{ id: 'p', baseUrl: 'https://example.com', apiKey: 'secret-key' }] };
   const service = new AIService({ repo: db.aiRepository, dataDir: directory, getSettings: () => settings,
     adapters: { image: async () => [{ dataUrl: PNG }], submitVideo: async () => 'remote-id', pollVideo: async () => [{ url: 'https://cdn.example/video.mp4' }] },

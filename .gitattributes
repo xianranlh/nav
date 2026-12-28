@@ -1,0 +1,11 @@
+# 发布源码归档时排除本机开发记录。Git 历史需要另外处理。
+/.qwen export-ignore
+/.superpowers export-ignore
+/.codex export-ignore
+/.claude export-ignore
+/.history export-ignore
+/_sync_test.txt export-ignore
+/scripts/_git-unlock-and-commit.command export-ignore
+/docs/obs-sync-deployment.md export-ignore
+*.orig export-ignore
+*.bak export-ignore

@@ -110,7 +110,7 @@ test('translated subtitles and multiple artists fall back to a matching short-ti
   assert.equal(playback.body.sourceId, 'builtin-gd');
   assert.equal(playback.body.fallbackFrom, 'kw');
   assert.equal(playback.body.quality, '128k');
-  assert.deepEqual(searches, [query.name + ' ' + query.artists, title]);
+  assert.deepEqual(searches, [title]);
   assert.deepEqual(resolutions, [['correct', '320'], ['correct', '128']]);
   const lyric = await f.request('/api/music/lyric', query);
   assert.equal(lyric.body.lrc, '[00:01.00]已有平台歌词');

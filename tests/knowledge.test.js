@@ -1,3 +1,4 @@
+const testAdminOptions = { initialAdminPassword: require('node:crypto').randomUUID() };
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -19,7 +20,7 @@ test("incremental scans refresh relationships and preserve IDs across copies and
   fs.mkdirSync(vault);
   fs.writeFileSync(path.join(vault, 'z.md'), '# Original\n[[Later]] ![picture](pixel.png)');
   fs.writeFileSync(path.join(vault, 'pixel.png'), 'first');
-  database.openDatabase(path.join(root, 'data', 'xianran-nav'));
+  database.openDatabase(path.join(root, 'data', 'xianran-nav'), testAdminOptions);
   t.after(() => database.closeDatabase());
   const service = new KnowledgeService({ secret: 'regression-secret-long-enough', env: {
     OBSIDIAN_ENABLED: 'true', OBSIDIAN_VAULT_ROOT: vault, OBSIDIAN_SINGLE_USER_ID: '1',
@@ -142,7 +143,7 @@ tags: [运维, nav]
   fs.mkdirSync(path.join(vault, ".obsidian"));
   fs.writeFileSync(path.join(vault, ".obsidian", "private.md"), "# 不应索引");
 
-  database.openDatabase(dataDir);
+  database.openDatabase(dataDir, testAdminOptions);
   t.after(() => database.closeDatabase());
   const service = new KnowledgeService({
     secret: "knowledge-test-secret-that-is-long-enough",
@@ -225,7 +226,7 @@ test("knowledge attachments require ownership, unchanged content and safe SVG", 
   fs.writeFileSync(path.join(vault1, "pixel.png"), Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64"));
   fs.writeFileSync(path.join(vault1, "note.md"), "# 附件\n![[safe.svg]]\n![[unsafe.svg]]\n![[pixel.png]]");
 
-  database.openDatabase(dataDir);
+  database.openDatabase(dataDir, testAdminOptions);
   t.after(() => database.closeDatabase());
   const service = new KnowledgeService({
     secret: "asset-test-secret-that-is-long-enough",
@@ -258,7 +259,7 @@ test("server backups strip rebuildable Obsidian note bodies", async (t) => {
   const vault = path.join(root, "vaults", "user-1");
   fs.mkdirSync(vault, { recursive: true });
   fs.writeFileSync(path.join(vault, "private.md"), "# 私密正文\n不会进入备份索引。");
-  database.openDatabase(dataDir);
+  database.openDatabase(dataDir, testAdminOptions);
   t.after(() => database.closeDatabase());
   const service = new KnowledgeService({
     secret: "backup-test-secret-that-is-long-enough",

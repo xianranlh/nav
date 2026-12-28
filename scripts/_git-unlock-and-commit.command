@@ -19,7 +19,7 @@ git status --short
 
 echo
 echo "==> commit (若已无变更会跳过)"
-git -c user.name="xianranlh" -c user.email="lh2206568981@gmail.com" commit \
+git commit \
   -m "feat(v1.20.3): 提醒侧栏丰富化（模板 / 标签归集 / AI 生成 / 进度环）" \
   -m "1) 📋 6 个内置模板：购物清单 / 本周计划 / 旅行打包 / 健身周 / 项目 Sprint / 阅读清单。点侧栏 📋 弹模板选择 grid，一键创建带预设 emoji/color + 6-12 条预设 items（部分带优先级）的列表。Todo.TEMPLATES + createFromTemplate(id)。" \
   -m "2) 🏷 标签归集区：侧栏底部自动出现 #tag 区，扫所有未完成 items 的 tags 字段、按使用次数 desc 排序。点 #购物 / #紧急 等横向归类、跨列表显示该标签下所有提醒；activeListId='tag:xxx' 走专门分支。Todo.tagCounts()。" \

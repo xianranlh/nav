@@ -3,7 +3,15 @@
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 
-const APP_URL = "https://nav.xianran.de/";
+const DEFAULT_APP_URL = "https://nav.example.com/";
+let localConfig = {};
+try { localConfig = require("./config.local.json"); }
+catch (error) { if (error.code !== "MODULE_NOT_FOUND") throw error; }
+const APP_URL = process.env.NAV_APP_URL || require("../package.json").navAppUrl || localConfig.appUrl || DEFAULT_APP_URL;
+const parsedAppUrl = new URL(APP_URL);
+if (parsedAppUrl.protocol !== "https:" || parsedAppUrl.username || parsedAppUrl.password) {
+  throw new Error("NAV_APP_URL 必须是不含登录凭据的 HTTPS 地址");
+}
 const APP_ORIGIN = new URL(APP_URL).origin;
 const OFFLINE_FILE = path.join(__dirname, "offline.html");
 const OFFLINE_URL = pathToFileURL(OFFLINE_FILE).href;
@@ -24,6 +32,60 @@ function isTrustedAppUrl(value) {
 function isSafeExternalUrl(value) {
   const url = parseUrl(value);
   return Boolean(url && (url.protocol === "https:" || url.protocol === "http:") && !isTrustedAppUrl(url.href));
+}
+
+function macMenuTemplate() {
+  return [
+    {
+      label: "闲然导航",
+      submenu: [
+        { role: "about", label: "关于闲然导航" },
+        { type: "separator" },
+        { role: "hide", label: "隐藏闲然导航" },
+        { role: "hideOthers", label: "隐藏其他" },
+        { role: "unhide", label: "显示全部" },
+        { type: "separator" },
+        { role: "quit", label: "退出闲然导航" },
+      ],
+    },
+    {
+      label: "编辑",
+      submenu: [
+        { role: "undo", label: "撤销" },
+        { role: "redo", label: "重做" },
+        { type: "separator" },
+        { role: "cut", label: "剪切" },
+        { role: "copy", label: "复制" },
+        { role: "paste", label: "粘贴" },
+        { role: "pasteAndMatchStyle", label: "粘贴并匹配样式" },
+        { role: "selectAll", label: "全选" },
+      ],
+    },
+    {
+      label: "显示",
+      submenu: [
+        { role: "reload", label: "重新载入" },
+        { role: "forceReload", label: "强制重新载入" },
+        { type: "separator" },
+        { role: "resetZoom", label: "实际大小" },
+        { role: "zoomIn", label: "放大" },
+        { role: "zoomOut", label: "缩小" },
+        { type: "separator" },
+        { role: "togglefullscreen", label: "进入全屏" },
+      ],
+    },
+    {
+      label: "窗口",
+      submenu: [
+        { role: "minimize", label: "最小化" },
+        { role: "zoom", label: "缩放" },
+        { type: "separator" },
+        { role: "close", label: "关闭窗口" },
+        { type: "separator" },
+        { role: "front", label: "全部置于顶层" },
+      ],
+    },
+  ];
 }
 
 function startElectron() {
@@ -76,6 +138,12 @@ function startElectron() {
     });
 
     mainWindow.webContents.on("will-navigate", (event, url) => {
+      if (showingOfflinePage && url === DEFAULT_APP_URL) {
+        event.preventDefault();
+        showingOfflinePage = false;
+        mainWindow?.loadURL(APP_URL).catch(() => {});
+        return;
+      }
       if (isTrustedAppUrl(url)) {
         showingOfflinePage = false;
         return;
@@ -123,7 +191,19 @@ function startElectron() {
     session.defaultSession.setPermissionCheckHandler(() => false);
     session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
 
-    if (process.platform !== "darwin") Menu.setApplicationMenu(null);
+    if (process.platform === "darwin") {
+      app.setName("闲然导航");
+      app.setAboutPanelOptions({
+        applicationName: "闲然导航",
+        applicationVersion: app.getVersion(),
+        version: app.getVersion(),
+        copyright: "Copyright © 2026 闲然",
+        website: APP_URL,
+      });
+      Menu.setApplicationMenu(Menu.buildFromTemplate(macMenuTemplate()));
+    } else {
+      Menu.setApplicationMenu(null);
+    }
     createWindow();
 
     app.on("activate", () => {
@@ -143,4 +223,5 @@ module.exports = {
   APP_URL,
   isSafeExternalUrl,
   isTrustedAppUrl,
+  macMenuTemplate,
 };

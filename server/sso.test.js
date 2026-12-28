@@ -31,9 +31,9 @@ test("verify rejects tampered, expired, and wrong secret", () => {
 });
 
 test("cookie header sets parent domain and clears", () => {
-  const set = cookieHeader("tok", { maxAgeSec: 99, domain: ".xianran.de" });
+  const set = cookieHeader("tok", { maxAgeSec: 99, domain: ".example.com" });
   assert.match(set, /xianran_sso=tok/);
-  assert.match(set, /Domain=\.xianran\.de/);
+  assert.match(set, /Domain=\.example\.com/);
   assert.match(set, /HttpOnly/);
   assert.match(set, /Secure/);
   assert.match(set, /SameSite=Lax/);
@@ -48,11 +48,32 @@ test("readCookie picks xianran_sso", () => {
   assert.equal(readCookie(""), "");
 });
 
-test("isAllowedSsoTarget only allows xianran.de hosts", () => {
-  assert.equal(isAllowedSsoTarget("https://home.xianran.de/"), true);
-  assert.equal(isAllowedSsoTarget("https://xianran.de/"), true);
-  assert.equal(isAllowedSsoTarget("http://nav.xianran.de/foo"), true);
-  assert.equal(isAllowedSsoTarget("https://evil.com/"), false);
-  assert.equal(isAllowedSsoTarget("https://xianran.de.evil.com/"), false);
+test("unconfigured SSO uses a host-only cookie and rejects external targets", () => {
+  const previousDomain = process.env.SSO_COOKIE_DOMAIN;
+  const previousHosts = process.env.SSO_ALLOWED_HOSTS;
+  delete process.env.SSO_COOKIE_DOMAIN;
+  delete process.env.SSO_ALLOWED_HOSTS;
+  try {
+    assert.doesNotMatch(cookieHeader("tok"), /Domain=/);
+    assert.equal(isAllowedSsoTarget("https://nav.example.com/"), false);
+    assert.throws(() => cookieHeader("tok", { domain: "example.com; Path=/other" }), /不合法/);
+    process.env.SSO_COOKIE_DOMAIN = ".example.com";
+    assert.equal(isAllowedSsoTarget("https://nav.example.com/"), true);
+    assert.equal(isAllowedSsoTarget("https://example.com.evil.invalid/"), false);
+    assert.equal(isAllowedSsoTarget("https://operator:sample@example.com/"), false);
+  } finally {
+    if (previousDomain === undefined) delete process.env.SSO_COOKIE_DOMAIN;
+    else process.env.SSO_COOKIE_DOMAIN = previousDomain;
+    if (previousHosts === undefined) delete process.env.SSO_ALLOWED_HOSTS;
+    else process.env.SSO_ALLOWED_HOSTS = previousHosts;
+  }
+});
+
+test("isAllowedSsoTarget only allows configured hosts", () => {
+  assert.equal(isAllowedSsoTarget("https://home.example.com/", ["example.com"]), true);
+  assert.equal(isAllowedSsoTarget("https://example.com/", ["example.com"]), true);
+  assert.equal(isAllowedSsoTarget("http://nav.example.com/foo", ["example.com"]), true);
+  assert.equal(isAllowedSsoTarget("https://evil.com/", ["example.com"]), false);
+  assert.equal(isAllowedSsoTarget("https://example.com.evil.com/", ["example.com"]), false);
   assert.equal(isAllowedSsoTarget("javascript:alert(1)"), false);
 });

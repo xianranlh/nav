@@ -1,0 +1,176 @@
+/* Search fields share their geometry and states; colors follow the active nav theme. */
+html body .nav-search[data-search-field],
+html body #dialog-knowledge .nav-search[data-search-field],
+html body #ai-panel .nav-search[data-search-field] {
+  box-sizing: border-box;
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 180px;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  min-height: 44px;
+  padding: 4px 5px 4px 12px;
+  color: var(--ui-text);
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: 12px;
+  outline: none;
+  box-shadow: none;
+  transition: border-color 160ms var(--ui-ease), box-shadow 160ms var(--ui-ease);
+}
+html body .nav-search[data-search-field]:hover,
+html body #dialog-knowledge .nav-search[data-search-field]:hover,
+html body #ai-panel .nav-search[data-search-field]:hover {
+  border-color: color-mix(in srgb, var(--ui-accent) 45%, var(--ui-border));
+}
+html body .nav-search[data-search-field]:focus-within,
+html body #dialog-knowledge .nav-search[data-search-field]:focus-within,
+html body #ai-panel .nav-search[data-search-field]:focus-within {
+  background: var(--ui-surface);
+  border-color: var(--ui-accent);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-accent) 14%, transparent);
+}
+html body .nav-search[data-search-field] > input.nav-search__input,
+html body .nav-search > #rem-search,
+html body #dialog-knowledge .nav-search > input.nav-search__input,
+html body #ai-panel .nav-search > input.nav-search__input {
+  box-sizing: border-box;
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  color: var(--ui-text);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: normal;
+  appearance: none;
+  -webkit-appearance: none;
+}
+html body .nav-search[data-search-field] > input.nav-search__input::placeholder,
+html body #ai-panel .nav-search > input.nav-search__input::placeholder {
+  color: var(--ui-muted);
+  opacity: 1;
+  font-weight: 400;
+}
+.nav-search__input::-webkit-search-cancel-button,
+.nav-search__input::-webkit-search-decoration { -webkit-appearance: none; }
+html body .nav-search .nav-search__icon {
+  display: inline-flex;
+  flex: 0 0 18px;
+  align-items: center;
+  justify-content: center;
+  color: var(--ui-muted);
+  pointer-events: none;
+}
+html body .nav-search .nav-search__icon svg { width: 18px; height: 18px; }
+html body .nav-search .nav-search__clear,
+html body #dialog-knowledge .nav-search .nav-search__clear {
+  box-sizing: border-box;
+  position: static;
+  display: inline-flex;
+  flex: 0 0 32px;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  margin: 0;
+  padding: 0;
+  color: var(--ui-muted);
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  box-shadow: none;
+  cursor: pointer;
+  transform: none;
+}
+html body .nav-search .nav-search__clear[hidden] { display: none; }
+html body .nav-search .nav-search__clear svg { width: 16px; height: 16px; }
+html body .nav-search .nav-search__clear:hover,
+html body #dialog-knowledge .nav-search .nav-search__clear:hover {
+  color: var(--ui-accent);
+  background: var(--ui-tint);
+}
+html body .nav-search .nav-search__submit,
+html body #dialog-knowledge .nav-search .nav-search__submit {
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  height: 32px;
+  min-height: 32px;
+  margin: 0;
+  padding: 0 12px;
+  color: var(--ui-accent);
+  background: var(--ui-tint);
+  border: 0;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: none;
+  cursor: pointer;
+  transform: none;
+}
+html body .nav-search .nav-search__submit:hover,
+html body #dialog-knowledge .nav-search .nav-search__submit:hover {
+  color: #fff;
+  background: var(--ui-action);
+}
+html body .nav-search :is(.nav-search__clear, .nav-search__submit):focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 1px;
+}
+html body .nav-search:has(input:disabled) { background: var(--ui-soft); }
+html body .nav-search :disabled { opacity: .55; cursor: not-allowed; }
+
+/* Keep the engine tabs separate from the field's single focus boundary. */
+html body .app > .search-box:focus-within,
+html[data-visual-theme] body .app > .search-box:focus-within {
+  border-color: var(--ui-border);
+  box-shadow: var(--ui-shadow);
+}
+html body .app .nav-search.nav-search--primary {
+  flex: 0 0 auto;
+  width: auto;
+  height: 48px;
+  min-height: 48px;
+  margin: 4px 12px 12px;
+}
+html body #ai-panel .ai-session-search.nav-search { flex: 0 0 auto; margin: 14px 0 8px; }
+html body .rem-search.nav-search { flex: 0 0 auto; }
+html body .filter-wrap.nav-search { margin-left: 0; }
+html body .mlx-search-row > .nav-search { flex-basis: 0; }
+html body .gallery-toolbar > .nav-search { flex-basis: 240px; }
+
+@media (max-width: 760px) {
+  html body .nav-search[data-search-field] > input.nav-search__input,
+  html body .nav-search > #rem-search,
+  html body #dialog-knowledge .nav-search > input.nav-search__input,
+  html body #ai-panel .nav-search > input.nav-search__input { font-size: 16px; }
+  html body .gallery-toolbar > .nav-search { flex: 0 0 auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html body .nav-search[data-search-field] { transition: none; }
+}
+@media (forced-colors: active) {
+  html body .nav-search[data-search-field]:focus-within { outline: 2px solid Highlight; }
+}

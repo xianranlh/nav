@@ -1,0 +1,48 @@
+.music-lyric-tools {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--ui-border);
+  color: var(--ui-muted);
+}
+
+.music-lyric-tools label {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+html body #music-lyric-source {
+  min-width: 0;
+  width: 100%;
+  min-height: 34px;
+  padding: 4px 8px;
+  border-radius: 8px;
+}
+
+.music-lyric-tools .chip {
+  min-height: 34px;
+  margin: 0;
+  padding: 4px 10px;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.music-lyric-tools :disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.music-lyric-status {
+  grid-column: 1 / -1;
+  min-height: 16px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.music-lyric-tools :is(select, button):focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
+}

@@ -30,6 +30,12 @@ services:
       DATA_DIR: /data/xianran-nav
       BIND_HOST: "127.0.0.1"
       SAKURA_API_KEY: ${SAKURA_API_KEY:-}
+      # 仅空库初始化时读取；已有数据库不会被覆盖。
+      INITIAL_ADMIN_USERNAME: ${INITIAL_ADMIN_USERNAME:-admin}
+      INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:-}
+      # SSO 域和跳转范围按部署配置；留空时使用仅当前主机的 Cookie。
+      SSO_COOKIE_DOMAIN: ${SSO_COOKIE_DOMAIN:-}
+      SSO_ALLOWED_HOSTS: ${SSO_ALLOWED_HOSTS:-}
       # 图床公开 URL 前缀（可选；留空则返相对路径走 nav 主域）
       APP_URL: ${APP_URL:-}
       # AI 反代超时（毫秒）；生图默认 10 分钟（应对 4K + reasoning xhigh / multi-agent 慢推理）

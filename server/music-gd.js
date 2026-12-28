@@ -17,7 +17,8 @@ export const GD_SIGN_SALT = "20260616";
 export const GD_HOMEPAGE = "https://music.gdstudio.xyz/";
 
 const REQUEST_TIMEOUT_MS = 12000;
-const TIME_SYNC_TIMEOUT_MS = 5000;
+const TIME_SYNC_TIMEOUT_MS = 1500;
+const TIME_SYNC_RETRY_MS = 60000;
 const UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36";
 
@@ -46,6 +47,7 @@ const GD_PLATFORM_NAMES = {
 let timeDiff = 0;
 let timeSynced = false;
 let timeSyncPromise = null;
+let timeSyncRetryAt = 0;
 
 export function toGdApiSource(source) {
   const s = String(source || "").trim().toLowerCase();
@@ -170,29 +172,32 @@ export function decodeGdResponseText(buf) {
 async function fetchWithTimeout(url, init, timeoutMs) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  const abort = () => ctrl.abort(init.signal.reason);
   if (init?.signal) {
-    if (init.signal.aborted) ctrl.abort(init.signal.reason);
-    else init.signal.addEventListener("abort", () => ctrl.abort(init.signal.reason), { once: true });
+    if (init.signal.aborted) abort();
+    else init.signal.addEventListener("abort", abort, { once: true });
   }
   try {
-    return await fetch(url, { ...init, signal: ctrl.signal });
+    const response = await fetch(url, { ...init, signal: ctrl.signal });
+    return { response, body: await response.arrayBuffer() };
   } finally {
     clearTimeout(timer);
+    init?.signal?.removeEventListener("abort", abort);
   }
 }
 
-async function syncServerTime(signal) {
+async function syncServerTime() {
   if (timeSynced) return;
+  if (!timeSyncPromise && Date.now() < timeSyncRetryAt) return;
   if (!timeSyncPromise) {
     timeSyncPromise = (async () => {
       const started = Date.now();
       try {
-        const response = await fetchWithTimeout(GD_TIME_URL, {
+        const { response, body } = await fetchWithTimeout(GD_TIME_URL, {
           method: "GET",
           headers: { "user-agent": UA },
-          signal,
         }, TIME_SYNC_TIMEOUT_MS);
-        const text = (await response.text()).trim();
+        const text = Buffer.from(body).toString("utf8").trim();
         const serverTime = Number(text);
         if (response.ok && Number.isFinite(serverTime) && serverTime > 0) {
           timeDiff = serverTime * 1000 - (started + (Date.now() - started) / 2);
@@ -201,21 +206,29 @@ async function syncServerTime(signal) {
       } catch (_) {
         /* 同步失败就用本地时间 */
       }
+      if (!timeSynced) timeSyncRetryAt = Date.now() + TIME_SYNC_RETRY_MS;
     })().finally(() => { timeSyncPromise = null; });
   }
   return timeSyncPromise;
+}
+
+export function warmGdTimeSync() {
+  return syncServerTime();
 }
 
 export function resetGdTimeSync() {
   timeDiff = 0;
   timeSynced = false;
   timeSyncPromise = null;
+  timeSyncRetryAt = 0;
 }
 
 export async function gdCall(params, signal) {
-  await syncServerTime(signal);
+  if (signal?.aborted) throw signal.reason;
+  await syncServerTime();
+  if (signal?.aborted) throw signal.reason;
   const body = buildGdRequestBody(params, Date.now() + timeDiff);
-  const response = await fetchWithTimeout(GD_API_URL, {
+  const { response, body: responseBody } = await fetchWithTimeout(GD_API_URL, {
     method: "POST",
     headers: {
       "user-agent": UA,
@@ -224,7 +237,7 @@ export async function gdCall(params, signal) {
     body: body.toString(),
     signal,
   }, REQUEST_TIMEOUT_MS);
-  const text = decodeGdResponseText(await response.arrayBuffer());
+  const text = decodeGdResponseText(responseBody);
   let data = text;
   const trimmed = text.trim();
   if (/^[{[]/.test(trimmed)) {

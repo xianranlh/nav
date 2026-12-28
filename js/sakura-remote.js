@@ -29,6 +29,27 @@
   let remoteActive = false;
   let storageBlocked = false;
   let pending = false;
+  let serverRevision = null;
+  let conflict = false;
+  let editVersion = 0;
+  let suppressPush = false;
+  let writePromise = null;
+  let allowReload = false;
+
+  function showConflict() {
+    conflict = true;
+    clearTimeout(pushTimer);
+    pushTimer = null;
+    const banner = document.getElementById("sync-conflict-banner");
+    if (banner) banner.hidden = false;
+    window.dispatchEvent(new CustomEvent("sakura:sync-conflict"));
+  }
+
+  function applyServerBundle(bundle) {
+    suppressPush = true;
+    try { window.SyncUtils?.apply(bundle, "replace"); }
+    finally { suppressPush = false; }
+  }
 
   function emitPetEvent(name, detail) {
     try {
@@ -83,28 +104,36 @@
     return fetch(url, { ...opts, signal: ctrl.signal }).finally(() => clearTimeout(timer));
   }
 
-  async function putCurrentBundleOnce() {
+  async function putCurrentBundleOnce(snapshot) {
     if (!window.SyncUtils || typeof SyncUtils.collect !== "function") {
       throw new Error("同步模块尚未加载，无法写入服务端");
     }
-    const body = JSON.stringify(SyncUtils.collect(false));
     const r = await fetchWithTimeout("/api/data", {
       method: "PUT",
       credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body,
+      headers: { "Content-Type": "application/json", "If-Match": serverRevision },
+      body: snapshot,
     }, 15_000);
     if (!r.ok) {
       const err = new Error("上传失败 HTTP " + r.status);
       err.status = r.status;
+      if (r.status === 409 || r.status === 428) {
+        showConflict();
+        err.message = "服务器数据已更新。请先导出本页备份，再加载最新数据。";
+      }
       throw err;
     }
+    const revision = r.headers.get("etag");
+    if (!revision) throw new Error("服务端缺少数据版本，请更新服务端后重试");
+    serverRevision = revision;
     return r;
   }
 
   /** 网络瞬断 / 服务端刚重启时不立刻丢失数据。指数退避（1s → 3s → 7s）三次重试，
    *  4xx（除 408/429）这种"客户端错"立刻放弃；5xx 和 fetch 失败都重试。 */
-  async function putCurrentBundle(maxRetry = 3) {
+  async function saveSnapshot(maxRetry = 3) {
+    const version = editVersion;
+    const snapshot = JSON.stringify({ ...SyncUtils.collect(false), _syncRevision: serverRevision });
     let lastErr;
     for (let i = 0; i <= maxRetry; i++) {
       if (i > 0) {
@@ -112,8 +141,8 @@
         await new Promise((r) => setTimeout(r, delay));
       }
       try {
-        const r = await putCurrentBundleOnce();
-        pending = false;
+        const r = await putCurrentBundleOnce(snapshot);
+        pending = editVersion !== version;
         return r;
       } catch (e) {
         lastErr = e;
@@ -126,10 +155,25 @@
     throw lastErr;
   }
 
+  function putCurrentBundle() {
+    if (conflict) return Promise.reject(new Error("同步已暂停，请先导出本页备份并加载最新数据"));
+    if (writePromise) return writePromise;
+    if (!pending) return Promise.resolve();
+    writePromise = (async () => {
+      do { await saveSnapshot(); } while (pending && !conflict);
+    })().finally(() => { writePromise = null; });
+    return writePromise;
+  }
+
   let consecutivePutFailures = 0;
   function schedulePush() {
+    if (suppressPush) return;
     if (!remoteActive || !window.SyncUtils || typeof SyncUtils.collect !== "function") return;
     pending = true;
+    editVersion++;
+    const reload = document.getElementById("sync-conflict-reload");
+    if (reload) reload.disabled = true;
+    if (conflict) return;
     clearTimeout(pushTimer);
     pushTimer = setTimeout(() => {
       pushTimer = null;
@@ -141,6 +185,7 @@
         }
         emitPetEvent("nav:sync:done", { detail: "已同步", ttl: 1600 });
       }).catch((e) => {
+        if (conflict) return;
         consecutivePutFailures += 1;
         // 第一次失败不打扰；连续 ≥3 次才提示用户
         if (consecutivePutFailures >= 3 && window.toast) {
@@ -153,30 +198,53 @@
     }, 1000);
   }
 
-  /** 页面卸载时用 sendBeacon 兜底：不受防抖窗口影响，保证最新数据写入服务端。
-   *  sendBeacon / 同步 XHR 无法带 Authorization header，改用 ?token= 查询参数鉴权。 */
+  /** 页面隐藏时尝试送出待保存数据。Beacon 未确认前仍保留 pending。
+   *  sendBeacon 无法带 Authorization header，改用 ?token= 查询参数鉴权。 */
   function flushOnUnload() {
-    if (!remoteActive || !pending || !window.SyncUtils) return;
+    if (!remoteActive || !pending || conflict || writePromise || !serverRevision || !window.SyncUtils) return;
     try {
       const t = window.Auth && typeof Auth.getToken === "function" ? Auth.getToken() : null;
       const url = "/api/data" + (t ? "?token=" + encodeURIComponent(t) : "");
-      const body = JSON.stringify(SyncUtils.collect(false));
-      if (navigator.sendBeacon) {
-        const blob = new Blob([body], { type: "application/json" });
-        navigator.sendBeacon(url, blob);
-      } else {
-        const x = new XMLHttpRequest();
-        x.open("PUT", url, false);
-        x.setRequestHeader("Content-Type", "application/json");
-        x.send(body);
+      const body = JSON.stringify({ ...SyncUtils.collect(false), _syncRevision: serverRevision });
+      const blob = new Blob([body], { type: "application/json" });
+      if (!navigator.sendBeacon || !navigator.sendBeacon(url, blob)) {
+        fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true }).catch(() => {});
       }
-      pending = false;
+      // Queueing a beacon is not an acknowledgement. Keep the draft pending.
     } catch (_) {}
   }
   window.addEventListener("pagehide", flushOnUnload);
-  window.addEventListener("beforeunload", flushOnUnload);
+  window.addEventListener("beforeunload", event => {
+    flushOnUnload();
+    if (!allowReload && (pending || writePromise || conflict)) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+  });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") flushOnUnload();
+  });
+
+  document.getElementById("sync-conflict-export")?.addEventListener("click", () => {
+    try {
+      const blob = new Blob([JSON.stringify(SyncUtils.collect(false), null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "nav-conflict-backup-" + new Date().toISOString().replace(/[:.]/g, "-") + ".json";
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      document.getElementById("sync-conflict-reload").disabled = false;
+    } catch (_) {
+      window.toast?.("备份导出失败，本页内容仍然保留，请重试");
+    }
+  });
+  document.getElementById("sync-conflict-reload")?.addEventListener("click", () => {
+    if (document.getElementById("sync-conflict-reload").disabled) return;
+    allowReload = true;
+    location.reload();
   });
 
   function hookStorage() {
@@ -271,6 +339,11 @@
       blockBrowserBusinessStorage("服务端 API 不可用");
       return;
     }
+    serverRevision = r.headers.get("etag");
+    if (!serverRevision) {
+      blockBrowserBusinessStorage("服务端版本过旧，请更新服务端后重新加载");
+      return;
+    }
     if (r.status === 404 && j.empty === true) {
       const seeded = seedMemFromLocalStorage();
       storageMode = "remote";
@@ -279,6 +352,7 @@
       remoteActive = true;
       if (seeded > 0) {
         try {
+          pending = true;
           await putCurrentBundle();
           const purged = purgeLegacyBusinessStorage();
           initReason = "服务端模式（空库；已迁移并清理 " + purged + " 个浏览器遗留业务键）";
@@ -297,9 +371,7 @@
       hookStorage();
       remoteActive = true;
       initReason = "服务端模式（已加载 SQLite 数据）";
-      if (window.SyncUtils && typeof SyncUtils.apply === "function") {
-        SyncUtils.apply(j, "replace");
-      }
+      applyServerBundle(j);
       const purged = purgeLegacyBusinessStorage();
       if (purged > 0) initReason += "；已清理 " + purged + " 个浏览器遗留业务键";
       return;
@@ -316,6 +388,7 @@
     if (!remoteActive) {
       throw new Error("当前不是服务端存储模式（需同源且已启用 /api/data）");
     }
+    if (suppressPush) return;
     clearTimeout(pushTimer);
     pushTimer = null;
     await putCurrentBundle();
@@ -325,6 +398,7 @@
   /** 从同源 /api/data 拉取并覆盖当前内存数据 */
   async function pullNow() {
     if (!remoteActive) throw new Error("当前不是服务端存储模式");
+    if (pending || writePromise || conflict) throw new Error("本页有未保存内容，请先导出备份再重新加载");
     const r = await fetch("/api/data", { credentials: "same-origin" });
     if (r.status === 503) throw new Error("服务端未配置 API 密钥");
     if (r.status === 401) throw new Error("未授权");
@@ -333,11 +407,14 @@
       throw new Error("服务器上尚无保存的数据");
     }
     if (r.status === 200 && j && typeof j.schema === "string" && j.schema.indexOf("sakura-nav@") === 0) {
+      const revision = r.headers.get("etag");
+      if (!revision) throw new Error("服务端缺少数据版本");
+      // An edit made while the GET was in flight must not be replaced by its response.
+      if (pending || writePromise || conflict) throw new Error("拉取期间本页已修改，保留本页内容");
       clearTimeout(pushTimer);
       pushTimer = null;
-      if (window.SyncUtils && typeof SyncUtils.apply === "function") {
-        SyncUtils.apply(j, "replace");
-      }
+      serverRevision = revision;
+      applyServerBundle(j);
       purgeLegacyBusinessStorage();
       return;
     }
@@ -354,6 +431,7 @@
     reason: () => initReason,
     pushNow,
     pullNow,
+    hasConflict: () => conflict,
     // Another tab already saved this preference; update this tab's cache without a second PUT.
     acceptPetConfig(config) {
       if (storageMode !== "remote" || config?.schemaVersion !== 3) return false;

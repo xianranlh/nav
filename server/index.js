@@ -50,6 +50,8 @@ import {
   deleteSession,
   listMediaFiles,
   getMediaFileRecord,
+  MusicLyricsStore,
+  MusicPlaybackMatchStore,
 } from "./database.js";
 import {
   isSafeHttpUrl,
@@ -59,7 +61,9 @@ import {
   fetchSafeMetadata,
 } from "./metadata.js";
 import { registerAIRoutes } from "./ai/routes.js";
+import { registerDataRoutes } from "./data-routes.js";
 import { registerMusicRoutes } from "./music-lx.js";
+import { warmGdTimeSync } from "./music-gd.js";
 import { KnowledgeService } from "./knowledge/indexer.js";
 import { registerKnowledgeRoutes } from "./knowledge/routes.js";
 import {
@@ -69,11 +73,19 @@ import {
   cookieHeader,
   readCookie,
   isAllowedSsoTarget,
+  getSsoHosts,
   COOKIE_NAME as SSO_COOKIE_NAME,
 } from "./sso.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+// Node 模式也读取私有 .env；运行环境已经设置的变量优先。
+const envFile = path.join(__dirname, "..", ".env");
+if (fs.existsSync(envFile)) {
+  if (typeof process.loadEnvFile !== "function") throw new Error("读取 .env 需要支持 process.loadEnvFile 的 Node.js 版本，或直接传入环境变量并移除 .env。");
+  process.loadEnvFile(envFile);
+}
 
 const argv = process.argv.slice(2);
 if (argv.includes("--static") || argv.includes("-s")) {
@@ -91,12 +103,12 @@ const API_KEY = (process.env.SAKURA_API_KEY || "").trim();
  *
  * - 未设置：图库 URL 返回相对路径（"/api/gallery/image/xxx.png"），
  *   浏览器看到后自动拼成当前域 → 行为跟以前一样
- * - 已设置（如 "https://cdn.xianran.de"）：返回绝对 URL，
+ * - 已设置（如 "https://cdn.example.com"）：返回绝对 URL，
  *   复制出来的链接 / 列表里的 url 都用 CDN 域，但 nav 主站继续在原域
  *
  * 借鉴 grok2api 的 app.app_url 设计 —— 让图床域可以跟主域解耦：
- *   - cdn.xianran.de 反代到同一个 Node 后端，专门服务静态图
- *   - nav.xianran.de 服务 UI + 接受上传
+ *   - cdn.example.com 反代到同一个 Node 后端，专门服务静态图
+ *   - nav.example.com 服务 UI + 接受上传
  *
  * 注意：APP_URL 不必带尾斜杠；如果带了会自动去掉。
  */
@@ -269,10 +281,10 @@ app.post("/api/auth/logout", auth, (req, res) => {
   res.json({ ok: true });
 });
 
-/** 已登录时刷新 .xianran.de SSO cookie，供本机反代跳过 Basic Auth */
+/** 已登录时刷新 .example.com SSO cookie，供本机反代跳过 Basic Auth */
 app.get("/api/sso/issue", auth, (req, res) => {
   issueSsoCookie(res, req.user.userId, SESSION_TTL_LONG_MS);
-  res.json({ ok: true });
+  res.json({ ok: true, hosts: getSsoHosts() });
 });
 
 /** OpenResty / 调试：校验 SSO cookie，200 或 401（无 JSON，方便 auth_request） */
@@ -470,18 +482,7 @@ app.get("/api/metadata", auth, async (req, res) => {
   }
 });
 
-app.get("/api/data", auth, (req, res) => {
-  ensureDir();
-  try {
-    const data = getBundle(req.user.userId);
-    if (!data) {
-      return res.status(404).json({ empty: true, message: "尚无数据，使用前端默认或首次保存后生成" });
-    }
-    return res.json(data);
-  } catch (e) {
-    return res.status(500).json({ error: String(e.message || e) });
-  }
-});
+registerDataRoutes(app, { auth, getBundle, setBundle });
 
 /** 浏览器经 nginx 会带上注入的 Bearer，用于「存储一览」里展示服务端库体积 */
 app.get("/api/storage-stats", auth, (req, res) => {
@@ -547,28 +548,6 @@ app.put("/api/ai-settings", auth, (req, res) => {
     return res.status(500).json({ error: String(e.message || e) });
   }
 });
-
-app.put("/api/data", auth, saveBundleHandler);
-// sendBeacon 只能发 POST（页面卸载兜底保存），语义同 PUT
-app.post("/api/data", auth, saveBundleHandler);
-function saveBundleHandler(req, res) {
-  ensureDir();
-  try {
-    const body = req.body;
-    if (!body || typeof body !== "object") {
-      return res.status(400).json({ error: "请求体须为 JSON 对象" });
-    }
-    // Obsidian 最近记录与固定项由知识接口维护，避免普通页面防抖保存时
-    // 用一个较旧的前端 bundle 把刚写入的服务端知识配置覆盖掉。
-    const current = getBundle(req.user.userId);
-    const next = { ...body };
-    if (current?.obsidianKnowledge) next.obsidianKnowledge = current.obsidianKnowledge;
-    setBundle(req.user.userId, next);
-    return res.json({ ok: true, savedAt: Date.now() });
-  } catch (e) {
-    return res.status(500).json({ error: String(e.message || e) });
-  }
-}
 
 /** 按 key 清单：bundle 顶层 + 媒体文件（带文件大小/名称） */
 app.get("/api/inventory", auth, (req, res) => {
@@ -885,7 +864,7 @@ async function _fetchWithTimeout(url, ms) {
   }
 }
 
-registerMusicRoutes(app, { auth, dataDir: DATA_DIR, isSafeHttpUrl });
+registerMusicRoutes(app, { auth, dataDir: DATA_DIR, isSafeHttpUrl, lyricStore: MusicLyricsStore, playbackMatchStore: MusicPlaybackMatchStore });
 
 
 app.get("/api/weather/forecast", async (req, res) => {
@@ -1126,10 +1105,13 @@ app.delete("/api/gallery/image/:idExt", auth, (req, res) => {
  *   服务端 → POST <X-Sakura-Target-Base>/<sub-path>   把 X-Sakura-Target-Auth 当 Authorization 转发
  *   流式响应一边读一边写回，body 不缓冲，整个链路对图片/SSE 都透明。
  *
- * 不挂 auth：用户的 API Key 通过 X-Sakura-Target-Auth 自己带上来，不存在我们这里。
- * 风险提示：如果你把 18080 暴露到公网，这就是个开放代理；建议只在内网/本机使用。
+ * 上游请求需要登录；仅无 target 的可用性探测可匿名访问。
  */
-app.all(/^\/api\/ai-proxy(\/.*)?$/, async (req, res) => {
+app.all(/^\/api\/ai-proxy(\/.*)?$/, (req, res, next) => {
+  const target = String(req.headers["x-sakura-target-base"] || "").trim();
+  if (!target && (req.method === "GET" || /(?:^|\/)(?:__probe|__ping)$/i.test(req.path))) return next();
+  return auth(req, res, next);
+}, async (req, res) => {
   const targetBase = String(req.headers["x-sakura-target-base"] || "").trim();
   const targetAuth = String(req.headers["x-sakura-target-auth"] || "").trim();
   // 探测请求：GET，或 path 以 __probe / __ping 结尾，没带 target → 直接 200 回执，让前端能用 200 OK 判定端点存在，
@@ -1291,6 +1273,7 @@ if (SERVE_STATIC) {
 const BIND_HOST = process.env.BIND_HOST || "0.0.0.0";
 
 app.listen(PORT, BIND_HOST, () => {
+  void warmGdTimeSync();
   const staticHint = SERVE_STATIC ? `, 静态=${STATIC_ROOT}` : "";
   console.log(
     `[sakura-data] SQLite + media, listening on ${BIND_HOST}:${PORT}, DATA_DIR=${DATA_DIR}${staticHint}`

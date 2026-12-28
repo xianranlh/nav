@@ -8,7 +8,8 @@
  *
  * 农历节日：用浏览器自带的 Intl + 中国农历 (zh-CN-u-ca-chinese) 转换；
  *   不支持的浏览器回落到硬编码 2026-2030 的公历日期表。
- * 法定节假日：硬编码 2026 年国务院公告日期（含调休主日，不含补班）。
+ * 法定节假日与调休上班：硬编码国务院办公厅 2025、2026 年安排；
+ *   其它年份从节假日 API 拉取（放假日 + 调休上班日）。
  */
 (function () {
   "use strict";
@@ -46,46 +47,92 @@
 
   // ===== 清明节（节气，每年公历 4 月 4 或 5 日）=====
   const QINGMING = {
+    2025: "04-04",
     2026: "04-05", 2027: "04-05", 2028: "04-04", 2029: "04-04", 2030: "04-04",
   };
 
-  // ===== 中国法定节假日（硬编码兜底，2026 年；其它年份从 API 拉取后写入这里）=====
-  // 数据源：国务院办公厅《关于 2026 年部分节假日安排的通知》
+  // ===== 中国法定放假日 =====
+  // 2025：国办发明电〔2024〕12号。2026：国办发明电〔2025〕7号。
+  // 其它年份从 API 拉取后写入。值是节日名，展示时另加「放假」。
   const CN_HOLIDAYS = {
+    2025: {
+      "01-01": "元旦",
+      "01-28": "春节", "01-29": "春节", "01-30": "春节", "01-31": "春节",
+      "02-01": "春节", "02-02": "春节", "02-03": "春节", "02-04": "春节",
+      "04-04": "清明", "04-05": "清明", "04-06": "清明",
+      "05-01": "劳动节", "05-02": "劳动节", "05-03": "劳动节", "05-04": "劳动节", "05-05": "劳动节",
+      "05-31": "端午", "06-01": "端午", "06-02": "端午",
+      "10-01": "国庆", "10-02": "国庆", "10-03": "国庆", "10-04": "国庆",
+      "10-05": "国庆", "10-06": "国庆", "10-07": "国庆", "10-08": "国庆",
+    },
     2026: {
       "01-01": "元旦", "01-02": "元旦", "01-03": "元旦",
       "02-15": "春节", "02-16": "春节", "02-17": "春节", "02-18": "春节",
-      "02-19": "春节", "02-20": "春节", "02-21": "春节",
+      "02-19": "春节", "02-20": "春节", "02-21": "春节", "02-22": "春节", "02-23": "春节",
       "04-04": "清明", "04-05": "清明", "04-06": "清明",
       "05-01": "劳动节", "05-02": "劳动节", "05-03": "劳动节", "05-04": "劳动节", "05-05": "劳动节",
       "06-19": "端午", "06-20": "端午", "06-21": "端午",
-      "09-24": "中秋", "09-25": "中秋", "09-26": "中秋", "09-27": "中秋",
+      "09-25": "中秋", "09-26": "中秋", "09-27": "中秋",
       "10-01": "国庆", "10-02": "国庆", "10-03": "国庆", "10-04": "国庆",
-      "10-05": "国庆", "10-06": "国庆", "10-07": "国庆", "10-08": "国庆",
+      "10-05": "国庆", "10-06": "国庆", "10-07": "国庆",
+    },
+  };
+
+  // ===== 调休上班日（周末补班，不是放假）=====
+  // 值是对应节日，用来写成「春节调休，当日上班」。
+  const CN_WORKDAYS = {
+    2025: {
+      "01-26": "春节", "02-08": "春节",
+      "04-27": "劳动节",
+      "09-28": "国庆", "10-11": "国庆",
+    },
+    2026: {
+      "01-04": "元旦",
+      "02-14": "春节", "02-28": "春节",
+      "05-09": "劳动节",
+      "09-20": "国庆", "10-10": "国庆",
     },
   };
 
   // ===== 节假日 API 拉取（timor.tech 公开节假日服务）=====
   // 每年 12 月国务院发完次年公告后，timor 通常 24h 内同步更新
   // 接口形如：https://timor.tech/api/holiday/year/2027 →
-  //   { code: 0, holiday: { "2027-01-01": { holiday: true, name: "元旦", wage: 3, date: "2027-01-01" }, ... } }
-  // 我们只关心 holiday=true 的天（不关心补班的 wage=2 那些）
+  //   { code: 0, holiday: { "2027-01-01": { holiday: true, name: "元旦", wage: 3 }, "2027-01-04": { holiday: false, name: "元旦后补班", wage: 1 } } }
+  // holiday=true 是放假；holiday=false 且名为补班/调休的是调休上班。
   const API_BASE = "https://timor.tech/api/holiday/year/";
-  const CACHE_KEY_PREFIX = "sakura_nav_holidays_";
+  const CACHE_KEY_PREFIX = "sakura_nav_holidays_v2_";
   const CACHE_TTL = 90 * 24 * 60 * 60 * 1000; // 90 天本地缓存（中国年度节假日基本不会改）
   const fetchedYears = new Set();
 
-  /** 把 timor 响应里的 map { "2027-01-01": {name:"元旦"} } 映射成 { "01-01": "元旦", ... } */
-  function timorToYearTable(api) {
-    const out = {};
-    if (!api || !api.holiday) return out;
+  function monthDayKey(ymd) {
+    const m = String(ymd).match(/(?:^|-)(\d{2})-(\d{2})$/);
+    return m ? `${m[1]}-${m[2]}` : "";
+  }
+
+  function isMakeupWorkday(info) {
+    if (!info || info.holiday !== false) return false;
+    return info.wage === 1 || /补班|调休|上班/.test(String(info.name || ""));
+  }
+
+  function workdayTarget(info) {
+    const raw = String(info.target || info.name || "");
+    const target = raw.replace(/[前后]?补班/g, "").replace(/调休/g, "").trim();
+    return target || "调休";
+  }
+
+  /** 把 timor 响应拆成放假表和调休上班表，键都是 mm-dd。 */
+  function timorToYearTables(api) {
+    const holidays = {};
+    const workdays = {};
+    if (!api || !api.holiday) return { holidays, workdays };
     for (const [ymd, info] of Object.entries(api.holiday)) {
-      if (!info || info.holiday !== true) continue; // 跳过补班
-      const m = ymd.match(/^\d{4}-(\d{2})-(\d{2})$/);
-      if (!m) continue;
-      out[`${m[1]}-${m[2]}`] = info.name || "假期";
+      if (!info) continue;
+      const md = monthDayKey(ymd);
+      if (!md) continue;
+      if (info.holiday === true) holidays[md] = info.name || "假期";
+      else if (isMakeupWorkday(info)) workdays[md] = workdayTarget(info);
     }
-    return out;
+    return { holidays, workdays };
   }
 
   async function fetchYearFromApi(year) {
@@ -95,8 +142,11 @@
       const cached = localStorage.getItem(ck);
       if (cached) {
         const parsed = JSON.parse(cached);
-        if (parsed && parsed.ts && Date.now() - parsed.ts < CACHE_TTL && parsed.table) {
-          return parsed.table;
+        if (parsed && parsed.ts && Date.now() - parsed.ts < CACHE_TTL) {
+          if (parsed.holidays || parsed.workdays) {
+            return { holidays: parsed.holidays || {}, workdays: parsed.workdays || {} };
+          }
+          if (parsed.table) return { holidays: parsed.table, workdays: {} };
         }
       }
     } catch (_) {}
@@ -109,23 +159,33 @@
       if (!r.ok) return null;
       const j = await r.json();
       if (j.code !== 0) return null;
-      const table = timorToYearTable(j);
-      try { localStorage.setItem(ck, JSON.stringify({ ts: Date.now(), table })); } catch (_) {}
-      return table;
+      const tables = timorToYearTables(j);
+      try { localStorage.setItem(ck, JSON.stringify({ ts: Date.now(), holidays: tables.holidays, workdays: tables.workdays })); } catch (_) {}
+      return tables;
     } catch (_) {
       return null;
     }
   }
 
-  /** 异步预拉某一年的节假日数据：拉到后 merge 进 CN_HOLIDAYS，next renderMonth 会自动用上 */
+  /** 异步预拉某一年的节假日数据。已有国务院安排的年份不被接口覆盖。 */
   async function ensureYear(year) {
-    if (CN_HOLIDAYS[year] && Object.keys(CN_HOLIDAYS[year]).length >= 10) return; // 已有完整数据
+    const hasOfficialHolidays = CN_HOLIDAYS[year] && Object.keys(CN_HOLIDAYS[year]).length >= 10;
+    const hasOfficialWorkdays = CN_WORKDAYS[year] && Object.keys(CN_WORKDAYS[year]).length > 0;
+    if (hasOfficialHolidays && hasOfficialWorkdays) return;
     if (fetchedYears.has(year)) return;
     fetchedYears.add(year);
-    const table = await fetchYearFromApi(year);
-    if (table && Object.keys(table).length) {
-      CN_HOLIDAYS[year] = table;
-      // 通知 UI 重新渲染（如果暴露了 hook）
+    const tables = await fetchYearFromApi(year);
+    if (!tables) return;
+    let changed = false;
+    if (!hasOfficialHolidays && tables.holidays && Object.keys(tables.holidays).length) {
+      CN_HOLIDAYS[year] = tables.holidays;
+      changed = true;
+    }
+    if (!hasOfficialWorkdays && tables.workdays && Object.keys(tables.workdays).length) {
+      CN_WORKDAYS[year] = tables.workdays;
+      changed = true;
+    }
+    if (changed) {
       try { window.dispatchEvent(new CustomEvent("cal-holidays-updated", { detail: { year } })); } catch (_) {}
     }
   }
@@ -174,7 +234,7 @@
       items.push({ name: "感恩节", emoji: "🦃", kind: "west", priority: 5 });
     }
 
-    // 5) 中国法定节假日（标 holiday）
+    // 5) 中国法定放假日
     if (CN_HOLIDAYS[y] && CN_HOLIDAYS[y][md]) {
       items.push({
         name: CN_HOLIDAYS[y][md] + " · 放假",
@@ -182,6 +242,19 @@
         kind: "cn-holiday",
         priority: 11,
         isLegalHoliday: true,
+      });
+    }
+
+    // 6) 调休上班（周末补班）。和放假日不会落在同一天。
+    if (CN_WORKDAYS[y] && CN_WORKDAYS[y][md]) {
+      const target = CN_WORKDAYS[y][md];
+      items.push({
+        name: "调休",
+        emoji: "班",
+        kind: "cn-workday",
+        priority: 12,
+        isWorkday: true,
+        detail: target === "调休" ? "调休，当日上班" : `${target}调休，当日上班`,
       });
     }
 
@@ -235,6 +308,105 @@
     }
   }
 
+  function dayStamp(date) {
+    return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+  }
+
+  function daysBetween(from, to) {
+    return Math.round((dayStamp(to) - dayStamp(from)) / 86400000);
+  }
+
+  function atNoon(year, monthIndex, day) {
+    return new Date(year, monthIndex, day, 12, 0, 0, 0);
+  }
+
+  /** 有国务院放假表的年份按连续放假日合并；没有公告的年份只用节日当天。 */
+  function spansForYear(year) {
+    const table = CN_HOLIDAYS[year];
+    if (table && Object.keys(table).length) {
+      const spans = [];
+      let current = null;
+      for (let month = 0; month < 12; month++) {
+        const dim = new Date(year, month + 1, 0).getDate();
+        for (let day = 1; day <= dim; day++) {
+          const name = table[pad2(month + 1) + "-" + pad2(day)];
+          const date = atNoon(year, month, day);
+          if (!name) {
+            current = null;
+            continue;
+          }
+          if (current && current.name === name && daysBetween(current.end, date) === 1) {
+            current.end = date;
+          } else {
+            current = { name, start: date, end: date, official: true };
+            spans.push(current);
+          }
+        }
+      }
+      return spans;
+    }
+
+    const lunarName = { "春节": "春节", "端午节": "端午", "中秋节": "中秋" };
+    const found = new Map();
+    const add = (name, date) => {
+      if (!found.has(name)) found.set(name, { name, start: date, end: date, official: false });
+    };
+    add("元旦", atNoon(year, 0, 1));
+    add("劳动节", atNoon(year, 4, 1));
+    add("国庆", atNoon(year, 9, 1));
+    if (QINGMING[year]) {
+      const [month, day] = QINGMING[year].split("-").map(Number);
+      add("清明", atNoon(year, month - 1, day));
+    }
+    const fallback = LUNAR_FALLBACK[year];
+    if (fallback) {
+      for (const [md, name] of Object.entries(fallback)) {
+        const mapped = lunarName[name];
+        if (!mapped) continue;
+        const [month, day] = md.split("-").map(Number);
+        add(mapped, atNoon(year, month - 1, day));
+      }
+    } else {
+      for (let month = 0; month < 12; month++) {
+        const dim = new Date(year, month + 1, 0).getDate();
+        for (let day = 1; day <= dim; day++) {
+          const date = atNoon(year, month, day);
+          const mapped = lunarName[lookupLunar(date)];
+          if (mapped) add(mapped, date);
+        }
+      }
+    }
+    return [...found.values()];
+  }
+
+  /**
+   * 从某一天看，今年剩下的和明年全年的法定节假日。
+   * daysUntil 是距放假第一天的日历天数；进行中的假期为负数。
+   */
+  function upcomingStatutory(fromDate) {
+    const today = atNoon(fromDate.getFullYear(), fromDate.getMonth(), fromDate.getDate());
+    const items = [];
+    for (let year = today.getFullYear(); year <= today.getFullYear() + 1; year++) {
+      for (const span of spansForYear(year)) {
+        if (dayStamp(span.end) < dayStamp(today)) continue;
+        const daysUntil = daysBetween(today, span.start);
+        items.push({
+          name: span.name,
+          start: span.start,
+          end: span.end,
+          daysUntil,
+          ongoing: daysUntil < 0,
+          official: span.official,
+          length: daysBetween(span.start, span.end) + 1,
+        });
+      }
+    }
+    items.sort((a, b) => dayStamp(a.start) - dayStamp(b.start));
+    const ongoing = items.find((item) => item.ongoing) || null;
+    const next = items.find((item) => item.daysUntil >= 0) || null;
+    return { today, ongoing, next, all: items };
+  }
+
   function lunarEmoji(name) {
     return name === "春节" ? "🧧"
       : name === "元宵节" ? "🏮"
@@ -248,6 +420,7 @@
   window.CalFestivals = {
     getFestivalsForDate,
     todayFestivals: () => getFestivalsForDate(new Date()),
+    upcomingStatutory,
     ensureYear,
     /** 强制刷新缓存：删除 localStorage 该年的缓存，重新拉 */
     refreshYear(year) {

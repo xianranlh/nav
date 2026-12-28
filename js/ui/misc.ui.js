@@ -129,7 +129,7 @@
     }
 
     async function query(q) {
-      if (!q.trim()) { items = []; hide(); return; }
+      if (!q.trim()) { lastQ = ""; items = []; hide(); return; }
       if (q === lastQ) return;
       lastQ = q;
       const eng = Store.settings.engine;
@@ -145,6 +145,7 @@
       input.addEventListener("input", () => {
         const v = input.value.trim();
         clearTimeout(timer);
+        if (!v) { query(""); return; }
         timer = setTimeout(() => query(v), 180);
       });
       input.addEventListener("focus", () => {
@@ -236,7 +237,7 @@
         card.hidden = true;
         return;
       }
-      const list = Layout.collectStarredLinks(Store.state.groups, 20);
+      const list = Layout.collectStarredLinks(Store.state.groups, Infinity);
       if (!list.length) {
         card.hidden = true;
         return;

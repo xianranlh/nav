@@ -69,15 +69,19 @@ export function publicNativeSource(enabled = true) {
   };
 }
 
-async function fetchText(url, { method = "GET", headers = {}, body, timeoutMs = TIMEOUT_MS } = {}) {
+async function fetchText(url, { method = "GET", headers = {}, body, timeoutMs = TIMEOUT_MS, signal } = {}) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  const abort = () => ctrl.abort(signal.reason);
+  if (signal?.aborted) abort();
+  else signal?.addEventListener("abort", abort, { once: true });
   try {
     const r = await fetch(url, { method, headers: { "user-agent": UA, ...headers }, body, signal: ctrl.signal });
     const text = await r.text();
     return { ok: r.ok, status: r.status, text };
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
   }
 }
 
@@ -120,12 +124,13 @@ export function encryptNeteaseParams(songId, quality) {
   return enc.toString("hex").toUpperCase();
 }
 
-async function neteaseUrl(id, quality) {
+async function neteaseUrl(id, quality, signal) {
   const params = encryptNeteaseParams(id, quality);
   const { text } = await fetchText(EAPI_URL, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded", cookie: "os=pc;" },
     body: "params=" + params,
+    signal,
   });
   let data;
   try { data = JSON.parse(text); } catch (_) { throw new Error("网易解析响应异常"); }
@@ -157,7 +162,7 @@ export function parseQqVkey(data) {
   }
 }
 
-async function qqUrl(id, quality) {
+async function qqUrl(id, quality, signal) {
   const filename = buildQqFilename(id, quality);
   const payload = JSON.stringify({
     queryvkey: {
@@ -172,6 +177,7 @@ async function qqUrl(id, quality) {
   const url = QQ_URL + "?data=" + encodeURIComponent(payload);
   const { text } = await fetchText(url, {
     headers: { origin: "https://y.qq.com", referer: "https://y.qq.com/portal/search.html" },
+    signal,
   });
   let data;
   try { data = JSON.parse(text); } catch (_) { throw new Error("QQ 解析响应异常"); }
@@ -297,29 +303,31 @@ function kuwoBr(quality) {
   return ["128kmp3", "mp3"];
 }
 
-async function kuwoUrl(id, quality) {
+async function kuwoUrl(id, quality, signal) {
   const rid = String(id || "").replace(/^MUSIC_/i, "");
   const [br, format] = kuwoBr(quality);
   const params = `type=convert_url&br=${br}&format=${format}&sig=0&rid=${rid}&network=wifi&response=url&prod=kwplayer_ar_10.3.3.0`;
   const q = kuwoEncrypt(params).toString("base64");
   const { text, ok } = await fetchText(KUWO_MOBI + q, {
     headers: { "user-agent": UA_MOBILE, referer: "http://kuwo.cn/" },
+    signal,
   });
   if (!ok && !text) throw new Error("酷我接口不可用");
   try {
     return parseKuwoUrl(text);
   } catch (e) {
+    if (signal?.aborted) throw signal.reason;
     const alt = `https://antiserver.kuwo.cn/anti.s?type=convert_url3&rid=${encodeURIComponent(rid)}&format=${format}&response=url&httpsStatus=1`;
-    const second = await fetchText(alt, { headers: { referer: "https://www.kuwo.cn/" } });
+    const second = await fetchText(alt, { headers: { referer: "https://www.kuwo.cn/" }, signal });
     return parseKuwoUrl(second.text);
   }
 }
 
-export async function nativeMusicUrl(platform, id, quality = "320k") {
+export async function nativeMusicUrl(platform, id, quality = "320k", signal) {
   const songId = String(id || "").trim();
   if (!songId) throw new Error("missing id");
-  if (platform === "wy") return neteaseUrl(songId, quality);
-  if (platform === "tx") return qqUrl(songId, quality);
-  if (platform === "kw") return kuwoUrl(songId, quality);
+  if (platform === "wy") return neteaseUrl(songId, quality, signal);
+  if (platform === "tx") return qqUrl(songId, quality, signal);
+  if (platform === "kw") return kuwoUrl(songId, quality, signal);
   throw new Error("unsupported platform");
 }

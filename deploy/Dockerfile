@@ -14,7 +14,7 @@ WORKDIR /app
 COPY server/package.json server/package-lock.json* ./
 RUN npm install --omit=dev --no-audit --no-fund
 
-COPY server/index.js server/database.js server/metadata.js server/music-lx.js server/music-gd.js server/music-native.js server/sso.js ./
+COPY server/index.js server/database.js server/data-routes.js server/metadata.js server/music-lx.js server/music-gd.js server/music-native.js server/sso.js ./
 COPY server/knowledge/ ./knowledge/
 COPY server/ai/ ./ai/
 COPY js/ai-image-api.js /js/ai-image-api.js

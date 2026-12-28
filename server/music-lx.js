@@ -16,6 +16,8 @@ import crypto from "node:crypto";
 import zlib from "node:zlib";
 import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { once } from "node:events";
 import {
   GD_SOURCE_ID, gdCan, gdLyric, gdMusicUrl, gdSearch, gdSourceRecord, publicGdSource,
 } from "./music-gd.js";
@@ -57,6 +59,9 @@ const LYRIC_TIMEOUT_MS = 8000;
 const SEARCH_TIMEOUT_MS = 10000;
 const TICKET_TTL_MS = 10 * 60 * 1000;
 const URL_CACHE_TTL_MS = 10 * 60 * 1000;
+const RESOLVE_TIMEOUT_MS = 12000;
+const SOURCE_ATTEMPT_MS = 5000;
+const FALLBACK_DELAY_MS = 250;
 const UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36";
 
@@ -223,9 +228,10 @@ async function lxHttpRequest(url, options, isSafeHttpUrl) {
   }
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeout);
+  const abort = () => ctrl.abort(options.signal.reason);
   if (options?.signal) {
-    if (options.signal.aborted) ctrl.abort();
-    else options.signal.addEventListener("abort", () => ctrl.abort(), { once: true });
+    if (options.signal.aborted) abort();
+    else options.signal.addEventListener("abort", abort, { once: true });
   }
   try {
     const r = await fetch(reqUrl, {
@@ -253,6 +259,7 @@ async function lxHttpRequest(url, options, isSafeHttpUrl) {
     };
   } finally {
     clearTimeout(timer);
+    options?.signal?.removeEventListener("abort", abort);
   }
 }
 
@@ -322,6 +329,7 @@ class LxRuntime {
     this.ready = null;
     this.timers = new Set();
     this._alertWaiters = [];
+    this.requestScope = new AsyncLocalStorage();
   }
 
   waitForUpdateAlert(ms = 2000) {
@@ -379,6 +387,10 @@ class LxRuntime {
         const options = typeof opts === "function" ? {} : (opts || {});
         const callback = typeof opts === "function" ? opts : cb;
         const ctrl = new AbortController();
+        const parent = self.requestScope.getStore();
+        const onAbort = () => ctrl.abort(parent.reason);
+        if (parent?.aborted) onAbort();
+        else parent?.addEventListener("abort", onAbort, { once: true });
         let aborted = false;
         lxHttpRequest(url, { ...options, signal: ctrl.signal }, self.isSafeHttpUrl)
           .then((resp) => {
@@ -388,7 +400,7 @@ class LxRuntime {
           .catch((err) => {
             if (aborted) return;
             if (typeof callback === "function") callback(err, null, null);
-          });
+          }).finally(() => parent?.removeEventListener("abort", onAbort));
         return () => {
           aborted = true;
           try { ctrl.abort(); } catch (_) {}
@@ -452,7 +464,9 @@ class LxRuntime {
       btoa: (s) => Buffer.from(String(s), "binary").toString("base64"),
       fetch: async (url, opts) => {
         if (!(await self.isSafeHttpUrl(String(url)))) throw new Error("blocked url");
-        return fetch(url, opts);
+        const parent = self.requestScope.getStore();
+        const signal = parent ? AbortSignal.any([parent, opts?.signal].filter(Boolean)) : opts?.signal;
+        return fetch(url, { ...opts, signal });
       },
       TextEncoder,
       TextDecoder,
@@ -474,24 +488,15 @@ class LxRuntime {
     return this.inited;
   }
 
-  async requestAction({ source, action, info, timeoutMs }) {
+  async requestAction({ source, action, info, timeoutMs, signal }) {
     await this.ensure();
+    if (signal?.aborted) throw signal.reason;
     if (typeof this.handler !== "function") {
       throw new Error("音源未注册 request 处理");
     }
-    const result = this.handler({ source, action, info });
     const ms = Math.min(Math.max(Number(timeoutMs) || ACTION_TIMEOUT_MS, 1000), 20000);
-    let timer;
-    try {
-      return await Promise.race([
-        Promise.resolve(result),
-        new Promise((_, rej) => {
-          timer = setTimeout(() => rej(new Error("音源请求超时")), ms);
-        }),
-      ]);
-    } finally {
-      if (timer) clearTimeout(timer);
-    }
+    return withPlaybackBudget(attemptSignal => this.requestScope.run(attemptSignal,
+      () => this.handler({ source, action, info })), ms, signal);
   }
 }
 
@@ -1029,31 +1034,75 @@ async function fetchLrclibLyric(name, artists, album) {
   return best;
 }
 
+function catalogLyricChannels({ platform, id, name, artists, album } = {}) {
+  return [
+    { id: "netease", name: "网易云音乐", run: () => platform === "wy" && id
+      ? fetchNeteaseLyric(id) : name ? searchCatalogLyric("wy", name, artists) : "" },
+    { id: "kuwo", name: "酷我音乐", run: () => platform === "kw" && id
+      ? fetchKuwoLyric(id) : name ? searchCatalogLyric("kw", name, artists) : "" },
+    { id: "lrclib", name: "LRCLIB", run: () => name ? fetchLrclibLyric(name, artists, album) : "" },
+  ];
+}
+
 /** Public-catalog lyric fallback (does not depend on LX source lyric action). */
-export async function catalogLyric({ platform, id, name, artists, album, gdEnabled = false } = {}) {
-  const tasks = [];
-  if (platform === "wy" && id) tasks.push(() => fetchNeteaseLyric(id));
-  if (platform === "kw" && id) tasks.push(() => fetchKuwoLyric(id));
-  if (name) {
-    tasks.push(() => fetchLrclibLyric(name, artists, album));
-    if (gdEnabled) tasks.push(() => searchGdLyric(name, artists));
-    for (const target of ["wy", "kw"]) {
-      if (target !== platform || !id) tasks.push(() => searchCatalogLyric(target, name, artists));
+export async function catalogLyric(meta = {}) {
+  const channels = catalogLyricChannels(meta);
+  if (meta.gdEnabled && meta.name) channels.push({ run: () => searchGdLyric(meta.name, meta.artists) });
+  const settled = await Promise.allSettled(channels.map(channel => channel.run()));
+  return settled.filter(result => result.status === "fulfilled")
+    .map(result => result.value).sort((a, b) => lyricScore(b) - lyricScore(a))[0] || "";
+}
+
+export function lyricTrackKey(meta) {
+  const identity = meta.platform && meta.id
+    ? ["catalog", meta.platform, String(meta.id), meta.lyricId || ""]
+    : meta.trackId ? ["track", meta.trackId]
+      : ["metadata", meta.name?.trim(), meta.artists?.trim(), meta.album?.trim()];
+  return crypto.createHash("sha256").update(JSON.stringify(identity)).digest("hex");
+}
+
+function lyricChannels(dataDir, userId, meta, isSafeHttpUrl) {
+  const channels = catalogLyricChannels(meta);
+  for (const src of enabledSources(dataDir, userId)) {
+    if (sourceExpiryReason(runtimeAlertFor(src, userId))) continue;
+    if (src.type === "builtin-gd") {
+      if ((meta.platform && meta.id && gdCan(meta.platform, "lyric")) || meta.name) {
+        channels.push({ id: src.id, name: src.name, run: async () => {
+          if (meta.platform && meta.id && gdCan(meta.platform, "lyric")) {
+            try {
+              const lrc = normalizeLyricBody(await gdLyric(meta.platform, meta.id, { lyricId: meta.lyricId, songmid: meta.id }));
+              if (lrc.trim()) return lrc;
+            } catch (error) {
+              if (!meta.name) throw error;
+            }
+          }
+          return meta.name ? searchGdLyric(meta.name, meta.artists) : "";
+        } });
+      }
+    } else if (meta.platform && meta.id && sourceSupports(src, meta.platform, "lyric")) {
+      channels.push({ id: src.id, name: src.name, run: async () => {
+        if (src.type === "http-api") {
+          return normalizeLyricBody(await httpApiCall(src, "lyric", meta, isSafeHttpUrl));
+        }
+        const rt = await getRuntime(dataDir, userId, src, isSafeHttpUrl);
+        return normalizeLyricBody(await rt.requestAction({
+          source: meta.platform, action: "lyric", timeoutMs: LYRIC_TIMEOUT_MS,
+          info: { musicInfo: buildMusicInfo(meta) },
+        }));
+      } });
     }
   }
-  if (!tasks.length) return "";
-  const settled = await Promise.allSettled(tasks.map((fn) => fn()));
-  let best = "";
-  let bestN = 0;
-  for (const r of settled) {
-    if (r.status !== "fulfilled") continue;
-    const n = lyricScore(r.value);
-    if (n > bestN) {
-      best = r.value;
-      bestN = n;
-    }
-  }
-  return best;
+  return channels;
+}
+
+function lyricMetadata(query) {
+  return {
+    ...query,
+    platform: String(query.platform || ""), id: String(query.id || ""),
+    name: String(query.name || ""), artists: String(query.artists || query.artist || ""),
+    album: String(query.album || ""), trackId: String(query.trackId || ""),
+    lyricId: String(query.lyricId || ""),
+  };
 }
 
 function urlCacheGet(key) {
@@ -1067,34 +1116,72 @@ function urlCacheGet(key) {
 }
 
 function urlCacheSet(key, val) {
-  urlCache.set(key, { exp: Date.now() + URL_CACHE_TTL_MS, val });
+  const exp = Date.now() + URL_CACHE_TTL_MS;
+  urlCache.set(key, { exp, val: { ...val, expiresAt: exp } });
   if (urlCache.size > 400) {
     const first = urlCache.keys().next().value;
     if (first != null) urlCache.delete(first);
   }
 }
 
-async function raceFirstOk(jobs) {
+export async function withPlaybackBudget(run, timeoutMs, signal) {
+  const ctrl = new AbortController();
+  const abort = () => ctrl.abort(signal.reason);
+  if (signal?.aborted) abort();
+  else signal?.addEventListener("abort", abort, { once: true });
+  const timer = setTimeout(() => {
+    const error = new Error("音源请求超时");
+    error.name = "TimeoutError";
+    ctrl.abort(error);
+  }, timeoutMs);
+  let onAbort;
+  try {
+    if (ctrl.signal.aborted) throw ctrl.signal.reason;
+    return await Promise.race([
+      Promise.resolve().then(() => run(ctrl.signal)),
+      new Promise((_, reject) => {
+        onAbort = () => reject(ctrl.signal.reason || new DOMException("Aborted", "AbortError"));
+        ctrl.signal.addEventListener("abort", onAbort, { once: true });
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+    if (onAbort) ctrl.signal.removeEventListener("abort", onAbort);
+    signal?.removeEventListener("abort", abort);
+  }
+}
+
+async function raceFirstOk(jobs, { signal, timeoutMs = RESOLVE_TIMEOUT_MS } = {}) {
   if (!jobs.length) return { ok: false, errors: [] };
   return await new Promise((resolve) => {
+    const ctrl = new AbortController();
     let pending = jobs.length;
     let settled = false;
     const errors = [];
     const finish = (val) => {
       if (settled) return;
       settled = true;
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+      ctrl.abort(new DOMException("Resolution finished", "AbortError"));
       resolve(val);
     };
+    const onAbort = () => finish({ ok: false, canceled: true, errors });
+    const timer = setTimeout(() => finish({ ok: false, errors: [...errors, "获取播放地址超时"] }), timeoutMs);
+    if (signal?.aborted) { onAbort(); return; }
+    signal?.addEventListener("abort", onAbort, { once: true });
     for (const job of jobs) {
       Promise.resolve()
-        .then(job)
+        .then(() => job(ctrl.signal))
         .then((v) => {
+          if (settled) return;
           if (v && v.url) return finish({ ok: true, ...v, errors });
-          errors.push(v?.error || "空直链");
+          errors.push(v?.error || v?.errors?.join("；") || "空直链");
           pending -= 1;
           if (!pending) finish({ ok: false, errors });
         })
         .catch((e) => {
+          if (settled) return;
           errors.push(e.message || String(e));
           pending -= 1;
           if (!pending) finish({ ok: false, errors });
@@ -1291,13 +1378,16 @@ export async function catalogSearch(platform, q, page = 1, pageSize = 25) {
   return { items: [], page: pn, pageSize: rn, total: 0, isEnd: true, error: "unsupported platform" };
 }
 
-async function httpApiCall(rec, kind, vars, isSafeHttpUrl) {
+async function httpApiCall(rec, kind, vars, isSafeHttpUrl, signal) {
   const tpl = kind === "search" ? rec.searchPath : kind === "lyric" ? rec.lyricPath : rec.urlPath;
   if (!tpl) throw new Error("该 HTTP 音源未配置 " + kind);
   const url = fillTemplate(tpl, { base: rec.apiBase, ...vars, source: vars.platform || vars.source });
   if (!(await isSafeHttpUrl(url))) throw new Error("blocked url");
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), ACTION_TIMEOUT_MS);
+  const abort = () => ctrl.abort(signal.reason);
+  if (signal?.aborted) abort();
+  else signal?.addEventListener("abort", abort, { once: true });
   try {
     const r = await fetch(url, {
       headers: { "user-agent": UA, accept: "application/json,text/plain,*/*" },
@@ -1309,6 +1399,7 @@ async function httpApiCall(rec, kind, vars, isSafeHttpUrl) {
     return body;
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
   }
 }
 
@@ -1451,7 +1542,30 @@ export function decodePlaylistBuffer(buf) {
   }
 }
 
-export function registerMusicRoutes(app, { auth, dataDir, isSafeHttpUrl }) {
+export function playbackMatchKey(query) {
+  return crypto.createHash("sha256").update(JSON.stringify([
+    String(query.platform || ""), String(query.id || ""),
+    String(query.name || "").normalize("NFKC").trim().toLowerCase(),
+    String(query.artists || query.artist || "").normalize("NFKC").trim().toLowerCase(),
+    String(query.album || "").normalize("NFKC").trim().toLowerCase(),
+  ])).digest("hex");
+}
+
+export function registerMusicRoutes(app, { auth, dataDir, isSafeHttpUrl, lyricStore = null, playbackMatchStore = null }) {
+  const memoryMatches = new Map();
+  const matchStore = playbackMatchStore || {
+    get(userId, key) {
+      const saved = memoryMatches.get(`${userId}:${key}`);
+      return saved?.expiresAt > Date.now() ? saved.match : null;
+    },
+    set(userId, key, match) {
+      memoryMatches.set(`${userId}:${key}`, { match, expiresAt: Date.now() + 7 * 86400000 });
+      if (memoryMatches.size > 400) memoryMatches.delete(memoryMatches.keys().next().value);
+    },
+    delete(userId, key) { memoryMatches.delete(`${userId}:${key}`); },
+  };
+  const lyricRequests = new Map();
+  const playbackRequests = new Map();
   app.get("/api/music/platforms", auth, (_req, res) => {
     res.json({ ok: true, platforms: PLATFORMS, presets: API_PRESETS });
   });
@@ -1630,14 +1744,16 @@ export function registerMusicRoutes(app, { auth, dataDir, isSafeHttpUrl }) {
     const platform = String(req.query.platform || "");
     const id = String(req.query.id || "");
     const quality = String(req.query.quality || "320k");
-    const excluded = new Set(String(req.query.excludeSourceId || "").split(",").filter(safeId).slice(0, MAX_SOURCES));
+    const excluded = new Set(String(req.query.excludeSourceId || "").split(",").filter(safeId).slice(0, MAX_SOURCES + 2));
     if (!platform || !id) return res.status(400).json({ ok: false, error: "missing platform/id" });
 
+    const enabled = enabledSources(dataDir, req.user.userId);
     const cacheKey = `${req.user.userId}:${platform}:${id}:${quality}`;
     const skipCache = req.query.fresh === "1" || req.query.fresh === "true";
     const allowFallback = req.query.nofallback !== "1" && req.query.nofallback !== "true";
     const cached = skipCache ? null : urlCacheGet(cacheKey);
-    if (cached && cached.url && !excluded.has(cached.sourceId)) {
+    if (cached && cached.url && !excluded.has(cached.sourceId) && enabled.some(src => src.id === cached.sourceId
+      && !sourceExpiryReason(runtimeAlertFor(src, req.user.userId))) && (allowFallback || !cached.fallbackFrom)) {
       const ticket = createTicket(cached.url, platformReferer(cached.fallbackPlatform || platform));
       return res.json({
         ok: true,
@@ -1648,10 +1764,10 @@ export function registerMusicRoutes(app, { auth, dataDir, isSafeHttpUrl }) {
         sourceName: cached.sourceName,
         fallbackFrom: cached.fallbackFrom || "",
         cached: true,
+        expiresAt: cached.expiresAt,
       });
     }
 
-    const enabled = enabledSources(dataDir, req.user.userId);
     const srcs = enabled.filter(src => !excluded.has(src.id) && !sourceExpiryReason(runtimeAlertFor(src, req.user.userId)));
     const preferredId = String(req.query.sourceId || "");
     const ordered = [
@@ -1675,7 +1791,7 @@ export function registerMusicRoutes(app, { auth, dataDir, isSafeHttpUrl }) {
 
     const sourceCan = (src, plat, q) => {
       if (sourceExpiryReason(runtimeAlertFor(src, req.user.userId))) return false;
-      if (src.type === "builtin-gd") return gdCan(plat, "musicUrl");
+      if (src.type === "builtin-gd") return gdCan(plat, "musicUrl") && src.platforms?.[plat]?.qualitys?.includes(q);
       if (src.type === "builtin-native") return nativeCan(plat, "musicUrl");
       if (src.type === "http-api") return !!src.urlPath;
       if (src.platforms && Object.keys(src.platforms).length && !src.platforms[plat]) return false;
@@ -1684,60 +1800,57 @@ export function registerMusicRoutes(app, { auth, dataDir, isSafeHttpUrl }) {
       return sourceSupports(src, plat, "musicUrl") || !src.platforms || !Object.keys(src.platforms).length;
     };
 
-    const resolveFromSource = async (src, plat, songId, q, extra = {}) => {
-      let url = "";
+    const resolveFromSource = async (src, plat, songId, q, extra, signal) => {
       try {
-        if (src.type === "builtin-gd") {
-          url = await gdMusicUrl(plat, songId, q, extra);
-        } else if (src.type === "builtin-native") {
-          url = await nativeMusicUrl(plat, songId, q);
-        } else if (src.type === "http-api") {
-          const body = await httpApiCall(src, "url", {
-            platform: plat, id: songId, quality: q, hash: extra.hash || songId,
-          }, isSafeHttpUrl);
-          url = normalizeUrlBody(body);
-        } else {
-          const rt = await getRuntime(dataDir, req.user.userId, src, isSafeHttpUrl);
-          const info = {
-            type: q,
-            musicInfo: buildMusicInfo({ ...req.query, ...extra, platform: plat, id: songId, quality: q }),
-          };
-          const out = await rt.requestAction({
-            source: plat, action: "musicUrl", info, timeoutMs: URL_TIMEOUT_MS,
-          });
-          url = normalizeUrlBody(out) || (typeof out === "string" ? out : "");
-        }
+        return await withPlaybackBudget(async attemptSignal => {
+          let url = "";
+          if (src.type === "builtin-gd") {
+            url = await gdMusicUrl(plat, songId, q, extra, attemptSignal);
+          } else if (src.type === "builtin-native") {
+            url = await nativeMusicUrl(plat, songId, q, attemptSignal);
+          } else if (src.type === "http-api") {
+            const body = await httpApiCall(src, "url", {
+              platform: plat, id: songId, quality: q, hash: extra.hash || songId,
+            }, isSafeHttpUrl, attemptSignal);
+            url = normalizeUrlBody(body);
+          } else {
+            const rt = await getRuntime(dataDir, req.user.userId, src, isSafeHttpUrl);
+            const out = await rt.requestAction({
+              source: plat, action: "musicUrl", timeoutMs: SOURCE_ATTEMPT_MS, signal: attemptSignal,
+              info: { type: q, musicInfo: buildMusicInfo({ ...req.query, ...extra, platform: plat, id: songId, quality: q }) },
+            });
+            url = normalizeUrlBody(out) || (typeof out === "string" ? out : "");
+          }
+          if (!/^https?:\/\//i.test(url)) return { error: src.name + "@" + q + ": 空直链" };
+          if (!(await isSafeHttpUrl(url))) return { error: src.name + ": 直链被安全策略拦截", terminal: true };
+          return { url, quality: q, sourceId: src.id, sourceName: src.name };
+        }, SOURCE_ATTEMPT_MS, signal);
       } catch (e) {
-        return { error: src.name + "@" + plat + "/" + q + ": " + (e.message || e) };
+        return {
+          error: src.name + "@" + plat + "/" + q + ": " + (e.message || e),
+          terminal: e.name === "TimeoutError" || e.name === "AbortError"
+            || ["RATE_LIMIT", "UNAVAILABLE"].includes(e.code) || /fetch failed|blocked url/i.test(e.message || ""),
+        };
       }
-      if (!/^https?:\/\//i.test(url)) return { error: src.name + "@" + q + ": 空直链" };
-      if (!(await isSafeHttpUrl(url))) return { error: src.name + ": 直链被安全策略拦截" };
-      return { url, quality: q, sourceId: src.id, sourceName: src.name };
     };
 
     const isBuiltinSrc = (src) => src.type === "builtin-gd" || src.type === "builtin-native";
     const builtins = ordered.filter(isBuiltinSrc);
-    const custom = ordered.filter((src) => !isBuiltinSrc(src));
-
-    const raceGroup = async (group, plat, songId, extra) => {
-      const localErrors = [];
-      for (const q of qualities) {
-        const jobs = group.filter((src) => sourceCan(src, plat, q)).map((src) => () => resolveFromSource(src, plat, songId, q, extra));
-        if (!jobs.length) continue;
-        const raced = await raceFirstOk(jobs);
-        if (raced.ok && raced.url) return raced;
-        if (Array.isArray(raced.errors)) localErrors.push(...raced.errors);
-      }
-      return { ok: false, errors: localErrors };
-    };
-
-    const resolveDirect = async (plat, songId, extra = {}, { builtinOnly = false } = {}) => {
-      const first = await raceGroup(builtins, plat, songId, extra);
-      if (first.ok && first.url) return first;
-      if (builtinOnly) return first;
-      const second = await raceGroup(custom, plat, songId, extra);
-      if (second.ok && second.url) return second;
-      return { ok: false, errors: [...(first.errors || []), ...(second.errors || [])] };
+    const raceGroup = (group, plat, songId, extra, signal) => {
+      const jobs = group.filter(src => qualities.some(q => sourceCan(src, plat, q))).map(src => async providerSignal => {
+        const localErrors = [];
+        // Each provider can try its next supported quality while other providers are still pending.
+        for (const q of qualities) {
+          if (providerSignal.aborted) break;
+          if (!sourceCan(src, plat, q)) continue;
+          const result = await resolveFromSource(src, plat, songId, q, extra, providerSignal);
+          if (result.url) return result;
+          localErrors.push(result.error);
+          if (result.terminal) break;
+        }
+        return { error: localErrors.join("；") };
+      });
+      return raceFirstOk(jobs, { signal });
     };
 
     const extra0 = {
@@ -1746,49 +1859,93 @@ export function registerMusicRoutes(app, { auth, dataDir, isSafeHttpUrl }) {
       urlId: req.query.urlId, lyricId: req.query.lyricId,
     };
 
-    const tryFallback = async () => {
+    const matchKey = playbackMatchKey(req.query);
+    let knownMatch;
+    if (allowFallback && builtins.length) {
+      try { knownMatch = matchStore.get(req.user.userId, matchKey); } catch (_) {}
+    }
+
+    const tryFallback = async signal => {
+      const meta = { name: req.query.name, artists: req.query.artists || req.query.artist };
+      if (knownMatch && isLikelySameSong(knownMatch, meta) && knownMatch.platform === "wy") {
+        const result = await raceGroup(builtins, knownMatch.platform, knownMatch.id, knownMatch.extra || {}, signal);
+        if (result.ok) return { ...result, fallbackFrom: platform, fallbackPlatform: "wy", match: knownMatch };
+        if (signal.aborted) return { ok: false };
+        // A removed or changed catalog entry gets a fresh, validated search.
+        try { matchStore.delete(req.user.userId, matchKey); } catch (_) {}
+        errors.push(...(result.errors || []));
+      }
       // Respect disabled and already-failed providers during cross-platform fallback.
       if (!builtins.some(src => src.id === GD_SOURCE_ID)) return { ok: false, errors: [] };
-      const queries = buildFallbackQueries(req.query.name, req.query.artists || req.query.artist);
-      const meta = { name: req.query.name, artists: req.query.artists || req.query.artist };
+      const queries = buildFallbackQueries(req.query.name, req.query.artists || req.query.artist).reverse();
       const tried = new Set();
       for (const query of queries) {
+        if (signal.aborted) break;
         try {
-          const found = await gdSearch("wy", query, 1, 5);
+          const found = await withPlaybackBudget(attemptSignal => gdSearch("wy", query, 1, 5, attemptSignal), SOURCE_ATTEMPT_MS, signal);
           const hits = (found.items || []).filter(it => isLikelySameSong(it, meta) && !tried.has(it.id)).slice(0, 2);
           for (const hit of hits) {
             tried.add(hit.id);
-            for (const q of quality === "128k" ? ["128k"] : ["320k", "128k"]) {
-              try {
-                const url = await gdMusicUrl("wy", hit.id, q, hit.extra || {});
-                if (/^https?:\/\//i.test(url) && await isSafeHttpUrl(url)) {
-                  return { ok: true, url, quality: q, sourceId: GD_SOURCE_ID, sourceName: "GD音乐台", fallbackFrom: platform, fallbackPlatform: "wy" };
-                }
-              } catch (e) { errors.push("GD@" + hit.id + ": " + (e.message || e)); }
-            }
+            const result = await raceGroup(builtins, "wy", hit.id, hit.extra || {}, signal);
+            if (result.ok) return { ...result, fallbackFrom: platform, fallbackPlatform: "wy", match: hit };
+            errors.push(...(result.errors || []));
           }
-        } catch (e) { errors.push("fallback wy: " + (e.message || e)); }
+        } catch (e) {
+          errors.push("fallback wy: " + (e.message || e));
+          if (signal.aborted || e.name === "TimeoutError" || ["RATE_LIMIT", "UNAVAILABLE"].includes(e.code)) break;
+        }
       }
       return { ok: false, errors: [] };
     };
 
-    // TuneFree 顺序：内置 GD/解析 → 跨源兜底 → 用户脚本（避免洛雪脚本拖死 JOOX 等无直链平台）
-    let raced = await resolveDirect(platform, id, extra0, { builtinOnly: true });
-    if ((!raced.ok || !raced.url) && allowFallback) {
-      const fb = await tryFallback();
-      if (fb.ok && fb.url) raced = fb;
-    }
-    if (!raced.ok || !raced.url) {
-      const customHit = await raceGroup(custom, platform, id, extra0);
-      if (customHit.ok && customHit.url) raced = customHit;
-      else if (Array.isArray(customHit.errors)) errors.push(...customHit.errors);
-    }
-
-    if (raced.ok && raced.url) {
-      urlCacheSet(cacheKey, {
-        url: raced.url, quality: raced.quality, sourceId: raced.sourceId, sourceName: raced.sourceName,
-        fallbackFrom: raced.fallbackFrom || "", fallbackPlatform: raced.fallbackPlatform || "",
+    const resolutionKey = JSON.stringify([cacheKey, [...excluded].sort(), preferredId, allowFallback, skipCache,
+      req.query.name, req.query.artists || req.query.artist, extra0, ordered.map(src => [src.id, src.updatedAt || src.createdAt])]);
+    let shared = playbackRequests.get(resolutionKey);
+    if (!shared || shared.controller.signal.aborted) {
+      shared = { controller: new AbortController(), clients: 0, done: false };
+      const directAvailable = ordered.some(src => qualities.some(q => sourceCan(src, platform, q)));
+      const jobs = directAvailable ? [signal => raceGroup(ordered, platform, id, extra0, signal)] : [];
+      if (allowFallback && (knownMatch || builtins.some(src => src.id === GD_SOURCE_ID))) jobs.push(async signal => {
+        if (directAvailable && !knownMatch) await new Promise(resolve => setTimeout(resolve, FALLBACK_DELAY_MS));
+        if (signal.aborted) return { ok: false };
+        return tryFallback(signal);
       });
+      const entry = shared;
+      entry.promise = raceFirstOk(jobs, { signal: entry.controller.signal }).then(result => {
+        if (result.ok && result.url) urlCacheSet(cacheKey, {
+          url: result.url, quality: result.quality, sourceId: result.sourceId, sourceName: result.sourceName,
+          fallbackFrom: result.fallbackFrom || "", fallbackPlatform: result.fallbackPlatform || "",
+        });
+        if (result.ok && result.match) {
+          try { matchStore.set(req.user.userId, matchKey, result.match); } catch (_) {}
+        }
+        return result;
+      }).finally(() => {
+        entry.done = true;
+        if (playbackRequests.get(resolutionKey) === entry) playbackRequests.delete(resolutionKey);
+      });
+      playbackRequests.set(resolutionKey, entry);
+    }
+    shared.clients++;
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      shared.clients--;
+      if (!shared.clients && !shared.done) shared.controller.abort(new DOMException("No playback listeners", "AbortError"));
+    };
+    const closed = () => { if (!res.writableFinished) release(); };
+    req.once?.("aborted", release);
+    res.once?.("close", closed);
+    let raced;
+    try { raced = await shared.promise; }
+    finally {
+      req.off?.("aborted", release);
+      res.off?.("close", closed);
+      release();
+    }
+    if (req.aborted || res.destroyed) return;
+    if (raced.ok && raced.url) {
       const ticket = createTicket(raced.url, platformReferer(raced.fallbackPlatform || platform));
       return res.json({
         ok: true,
@@ -1798,6 +1955,7 @@ export function registerMusicRoutes(app, { auth, dataDir, isSafeHttpUrl }) {
         sourceId: raced.sourceId,
         sourceName: raced.sourceName,
         fallbackFrom: raced.fallbackFrom || "",
+        expiresAt: urlCacheGet(cacheKey)?.expiresAt,
       });
     }
     if (Array.isArray(raced.errors)) errors.push(...raced.errors);
@@ -1815,57 +1973,58 @@ export function registerMusicRoutes(app, { auth, dataDir, isSafeHttpUrl }) {
     });
   });
 
+  app.get("/api/music/lyric/sources", auth, (req, res) => {
+    const channels = lyricChannels(dataDir, req.user.userId, lyricMetadata(req.query), isSafeHttpUrl);
+    return res.json({ ok: true, items: [
+      { id: "auto", name: "自动选择" }, ...channels.map(({ id, name }) => ({ id, name })),
+    ] });
+  });
+
   app.get("/api/music/lyric", auth, async (req, res) => {
-    const platform = String(req.query.platform || "");
-    const id = String(req.query.id || "");
-    const name = String(req.query.name || "");
-    const artists = String(req.query.artists || req.query.artist || "");
-    const album = String(req.query.album || "");
-    if ((!platform || !id) && !name.trim()) return res.status(400).json({ ok: false, error: "missing track name or platform/id" });
-
-    const srcs = enabledSources(dataDir, req.user.userId);
-    const sourceJobs = [];
-    for (const src of srcs) {
-      if (!platform || !id || sourceExpiryReason(runtimeAlertFor(src, req.user.userId))) continue;
-      if (src.type === "builtin-gd" && gdCan(platform, "lyric")) {
-        sourceJobs.push(async () => {
-          const body = await gdLyric(platform, id, {
-            lyricId: req.query.lyricId, songmid: id,
-          });
-          return normalizeLyricBody(body);
-        });
-      } else if (src.type === "http-api" && src.lyricPath) {
-        sourceJobs.push(async () => {
-          const body = await httpApiCall(src, "lyric", { platform, id }, isSafeHttpUrl);
-          return normalizeLyricBody(body);
-        });
-      } else if (src.type === "lx-script" && sourceSupports(src, platform, "lyric")) {
-        sourceJobs.push(async () => {
-          const rt = await getRuntime(dataDir, req.user.userId, src, isSafeHttpUrl);
-          const out = await rt.requestAction({
-            source: platform,
-            action: "lyric",
-            timeoutMs: LYRIC_TIMEOUT_MS,
-            info: { musicInfo: buildMusicInfo({ ...req.query, platform, id }) },
-          });
-          return normalizeLyricBody(out) || (typeof out === "string" ? out : "");
-        });
-      }
+    const meta = lyricMetadata(req.query);
+    if ((!meta.platform || !meta.id) && !meta.name.trim()) {
+      return res.status(400).json({ ok: false, error: "missing track name or platform/id" });
     }
-
-    const catalogJob = () => catalogLyric({ platform, id, name, artists, album, gdEnabled: srcs.some(src => src.id === GD_SOURCE_ID) });
-    const settled = await Promise.allSettled([...sourceJobs, catalogJob].map((fn) => fn()));
-    let best = "";
-    let bestN = 0;
-    for (const r of settled) {
-      if (r.status !== "fulfilled") continue;
-      const n = lyricScore(r.value);
-      if (n > bestN) {
-        best = r.value;
-        bestN = n;
+    const userId = req.user.userId;
+    const trackKey = lyricTrackKey(meta);
+    const channelId = String(req.query.lyricSourceId || "auto");
+    const fresh = req.query.fresh === "1";
+    try {
+      const saved = !fresh && lyricStore?.get(userId, trackKey, channelId);
+      if (saved?.lrc) return res.json({ ok: true, ...saved, cached: true });
+      const channels = lyricChannels(dataDir, userId, meta, isSafeHttpUrl)
+        .filter(channel => channelId === "auto" || channel.id === channelId);
+      if (!channels.length) return res.status(400).json({ ok: false, error: "该歌词渠道当前不可用" });
+      const requestKey = `${userId}:${trackKey}:${channelId}:${fresh}`;
+      let job = lyricRequests.get(requestKey);
+      if (!job) {
+        job = (async () => {
+          const settled = await Promise.allSettled(channels.map(async channel => {
+            const cached = !fresh && lyricStore?.get(userId, trackKey, channel.id);
+            if (cached?.lrc) return { ...cached, cached: true };
+            const lrc = await channel.run();
+            if (!lrc?.trim()) return null;
+            const version = { lrc, sourceId: channel.id, sourceName: channel.name, fetchedAt: Date.now() };
+            lyricStore?.set(userId, trackKey, channel.id, version);
+            return { ...version, cached: false };
+          }));
+          const best = settled.filter(result => result.status === "fulfilled" && result.value)
+            .map(result => result.value).sort((a, b) => lyricScore(b.lrc) - lyricScore(a.lrc))[0];
+          if (best) {
+            const { cached, ...version } = best;
+            lyricStore?.set(userId, trackKey, channelId, version);
+            return best;
+          }
+          if (settled.every(result => result.status === "rejected")) throw new Error("歌词渠道请求失败，请稍后重试");
+          return { lrc: "", sourceId: channelId, cached: false };
+        })();
+        lyricRequests.set(requestKey, job);
+        job.finally(() => { if (lyricRequests.get(requestKey) === job) lyricRequests.delete(requestKey); }).catch(() => {});
       }
+      return res.json({ ok: true, ...await job });
+    } catch (error) {
+      return res.status(502).json({ ok: false, error: error.message || "获取歌词失败" });
     }
-    return res.json({ ok: true, lrc: best || "" });
   });
 
   app.get("/api/music/stream/:ticket", async (req, res) => {
@@ -1875,8 +2034,11 @@ export function registerMusicRoutes(app, { auth, dataDir, isSafeHttpUrl }) {
     const headers = { "user-agent": UA, accept: "*/*" };
     if (t.referer) headers.referer = t.referer;
     if (req.headers.range) headers.range = req.headers.range;
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    res.once("close", cancel);
     try {
-      const up = await fetch(t.url, { headers, redirect: "follow" });
+      const up = await fetch(t.url, { headers, redirect: "follow", signal: controller.signal });
       if (!up.ok && up.status !== 206) {
         if (!res.headersSent) res.status(up.status || 502).type("text/plain").send("upstream " + up.status);
         else res.end();
@@ -1893,22 +2055,23 @@ export function registerMusicRoutes(app, { auth, dataDir, isSafeHttpUrl }) {
       res.setHeader("x-accel-buffering", "no");
       if (!up.body) return res.end();
       const reader = up.body.getReader();
-      const abort = () => { try { reader.cancel(); } catch (_) {} };
-      req.on("close", abort);
       try {
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;
           const ok = res.write(Buffer.from(value));
-          if (!ok) await new Promise((r) => res.once("drain", r));
+          if (!ok) await once(res, "drain", { signal: controller.signal });
         }
         res.end();
       } finally {
-        req.off("close", abort);
+        reader.releaseLock();
       }
     } catch (e) {
+      if (controller.signal.aborted || res.destroyed) return;
       if (!res.headersSent) res.status(502).json({ error: String(e.message || e) });
       else res.end();
+    } finally {
+      res.off("close", cancel);
     }
   });
 

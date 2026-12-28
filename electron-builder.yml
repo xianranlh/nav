@@ -12,6 +12,7 @@ files:
   - assets/icons/astral-app-icon.png
   - package.json
   - "!**/._*"
+  - "!desktop/config.local.json"
 
 mac:
   icon: assets/icons/astral-app-icon.png

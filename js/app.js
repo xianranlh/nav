@@ -1720,16 +1720,11 @@
       this.wrap = this.input?.parentElement;
       if (!this.input) return;
       this.input.addEventListener("input", () => this.apply());
-      this.clearBtn.addEventListener("click", () => {
-        this.input.value = "";
-        this.apply();
-        this.input.focus();
-      });
     },
     apply() {
       if (!this.input) return;
       const q = this.input.value.trim().toLowerCase();
-      this.clearBtn.hidden = q.length === 0;
+      window.NavSearch?.sync(this.input);
 
       const cards = $$(".card:not(.card-add)");
       cards.forEach((c) => {
@@ -2306,6 +2301,7 @@
       WeatherUtils.addCity(it);
       resultsBox.hidden = true;
       searchInput.value = "";
+      window.NavSearch?.sync(searchInput);
       renderCityChipList();
       toast(`已添加：${it.name}`);
       UIWeather.refresh(true);
@@ -2313,9 +2309,9 @@
 
     searchInput?.addEventListener("input", () => {
       const q = searchInput.value.trim();
+      const seq = ++searchSeq;
       if (searchTimer) clearTimeout(searchTimer);
       if (!q) { resultsBox.hidden = true; return; }
-      const seq = ++searchSeq;
       searchTimer = setTimeout(async () => {
         try {
           // 优先 CN，失败或空再去全局
@@ -3244,6 +3240,7 @@
     }
 
     UICal.init();
+    UIPriorityMatrix.init();
     if (typeof UIWeather !== "undefined") UIWeather.init();
     if (typeof UISync !== "undefined") UISync.init();
     if (window.SakuraRemote && SakuraRemote.ready) {
@@ -3255,6 +3252,7 @@
     if (typeof UISuggest !== "undefined") UISuggest.init();
     if (typeof UIRecent !== "undefined") UIRecent.init();
     if (typeof UIStarred !== "undefined") UIStarred.init();
+    UINavigationHome.init();
     // URL 面板状态（Web Interface Guidelines：可深链的主要面板）
     if (typeof PanelRouter !== "undefined") PanelRouter.init();
 
@@ -3401,6 +3399,7 @@
   if (UIArchive) window.UIArchive = UIArchive;
   // ===================== ✅ 提醒事项 UI（已拆分至 js/ui/todo.ui.js） =====================
   const UITodo = window.TodoUIFactory(UIContext);
+  window.UITodo = UITodo;
 
   // ===================== 日历 UI + 任务编辑器（已拆分至 js/ui/calendar.ui.js） =====================
   const UICal = window.CalendarUIFactory(UIContext);
@@ -3411,6 +3410,8 @@
     if (_cClose) UICal.close = () => { _cClose(); window.PanelRouter?.clearIf("calendar"); };
     window.UICal = UICal;
   }
+  const UIPriorityMatrix = window.PriorityMatrixUIFactory(UIContext);
+  window.UIPriorityMatrix = UIPriorityMatrix;
   // ===================== 天气 UI（已拆分至 js/ui/weather.ui.js） =====================
   const UIWeather = window.WeatherUIFactory(UIContext);
 
@@ -3419,6 +3420,8 @@
 
   // ===================== 语音/联想/最近/星标/AITts UI（已拆分至 js/ui/misc.ui.js） =====================
   const { UIVoice, UISuggest, UIRecent, UIStarred } = window.MiscUIFactory(UIContext);
+  const UINavigationHome = window.NavigationHomeUIFactory(UIContext);
+  window.UINavigationHome = UINavigationHome;
   // 入口：先鉴权，通过才加载主应用
   (async function entry() {
     if (window.SakuraRemote && SakuraRemote.ready) await SakuraRemote.ready;

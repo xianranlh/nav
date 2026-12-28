@@ -34,6 +34,11 @@ test("wires the astral visual layer and local-site treatment into the app", () =
   assert.match(html, /id="cal-close"[^>]+aria-label="关闭日历"/);
   assert.match(html, /data-astral-icon="previous"/);
   assert.match(html, /data-astral-icon="next"/);
+  const navBtn = /\.icon-btn\.cal-nav-btn\s*\{(?<body>[^}]+)\}/.exec(css)?.groups?.body || "";
+  assert.match(navBtn, /display:\s*inline-flex/);
+  assert.match(navBtn, /align-items:\s*center/);
+  assert.match(navBtn, /justify-content:\s*center/);
+  assert.match(navBtn, /padding:\s*0/);
   assert.match(css, /\.astral-close-btn/);
   assert.match(css, /#cal-close \{ margin-left: 2px; \}/);
 });

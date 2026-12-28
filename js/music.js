@@ -9,6 +9,19 @@
   "use strict";
 
   const META_KEY = "sakura_nav_music_v1";
+  const PLAYBACK_TIMEOUT_MS = 22000;
+  const MEDIA_START_TIMEOUT_MS = 4500;
+  function playbackError(message, name = "AbortError") {
+    const error = new Error(message);
+    error.name = name;
+    return error;
+  }
+  const LYRIC_CHANNELS = [
+    { id: "auto", name: "自动选择" },
+    { id: "netease", name: "网易云音乐" },
+    { id: "kuwo", name: "酷我音乐" },
+    { id: "lrclib", name: "LRCLIB" },
+  ];
   const toast = (m, ms) => window.toast ? window.toast(m, ms) : console.log(m);
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -23,6 +36,9 @@
       typeof remote.isRequired === "function" &&
       remote.isRequired()
     );
+  }
+  function lyricFileUrls(track) {
+    return [...new Set([track.lrcUrl, ...Object.values(track.lyricVersions || {}).map(version => version.lrcUrl)].filter(Boolean))];
   }
 
   // ===================== IndexedDB =====================
@@ -207,8 +223,21 @@
     _lrcLines: [],
     _lastLrcIdx: -1,
     _resolving: false,
-    _lyricGen: 0,
-    _lyricTried: false,
+    _playController: null,
+    _playPromise: null,
+    _playingTrackId: null,
+    _mediaTrackId: null,
+    _playRetryCount: 0,
+    _playbackCache: new Map(),
+    _urlRequests: new Map(),
+    _preparedPlayback: new Map(),
+    _preparationFailures: new Map(),
+    _prefetchKey: null,
+    _nextTrackId: null,
+    _audioSources: new WeakMap(),
+    _lyricLoading: false,
+    _lyricRequests: new Map(),
+    _lyricError: "",
 
     load() {
       try {
@@ -227,25 +256,45 @@
           if (key.startsWith("caption")) delete this.data[key];
         }
         delete this.data.customSources;
+        for (const track of this.data.tracks) {
+          track.lyricVersions ||= {};
+          const legacy = !track.lyricChannel;
+          track.lyricChannel ||= track.lrc || track.lrcUrl ? "saved" : "auto";
+          if (legacy && track.lrc && !track.lyricVersions[track.lyricChannel]?.lrc) {
+            track.lyricVersions[track.lyricChannel] = {
+              lrc: track.lrc, sourceId: track.lrcSource || "saved",
+              sourceName: track.lrcSourceName || "已保存歌词", lrcUrl: track.lrcUrl,
+            };
+          }
+        }
+        this._lrcLines = parseLrc(this.currentTrack()?.lrc || "");
+        this._lastLrcIdx = -1;
       } catch (_) {}
     },
     save() { localStorage.setItem(META_KEY, JSON.stringify(this.data)); },
 
     ensureAudio() {
       if (this.audio) return this.audio;
+      this.audio = this._createAudio();
+      return this.audio;
+    },
+
+    _createAudio() {
       const a = new Audio();
       a.preload = "metadata";
       a.volume = this.data.muted ? 0 : (this.data.volume ?? 0.75);
-      a.addEventListener("timeupdate", () => this._onTime());
-      a.addEventListener("play", () => { MusicUI.render(); this._ensureAudioCtx(); });
-      a.addEventListener("pause", () => MusicUI.render());
-      a.addEventListener("ended", () => this._onEnded());
+      a.addEventListener("timeupdate", () => { if (a === this.audio) this._onTime(); });
+      a.addEventListener("play", () => { if (a === this.audio) { MusicUI.render(); this._ensureAudioCtx(); } });
+      a.addEventListener("pause", () => { if (a === this.audio) MusicUI.render(); });
+      a.addEventListener("ended", () => { if (a === this.audio) this._onEnded(); });
       a.addEventListener("loadedmetadata", () => {
+        if (a !== this.audio) return;
         const t = this.currentTrack();
-        if (t) { t.duration = a.duration; this.save(); }
+        if (t && this._mediaTrackId === t.id && Number.isFinite(a.duration)) { t.duration = a.duration; this.save(); }
         MusicUI.render();
       });
       a.addEventListener("error", () => {
+        if (a !== this.audio) return;
         const code = a.error && a.error.code;
         const msg = ({
           1: "播放被中止",
@@ -253,27 +302,37 @@
           3: "解码失败",
           4: "无法播放该地址",
         })[code] || "播放出错";
-        if (!this._playRetrying) toast(msg);
+        if (!this._playRetrying && !this._resolving) toast(msg);
         MusicUI.render();
       });
-      this.audio = a;
       return a;
     },
 
     _ensureAudioCtx() {
-      if (this._ctx || !this.audio) return;
+      if (!this.audio) return;
       try {
         const Ctx = window.AudioContext || window.webkitAudioContext;
         if (!Ctx) return;
-        const ctx = new Ctx();
-        const src = ctx.createMediaElementSource(this.audio);
-        const analyser = ctx.createAnalyser();
-        analyser.fftSize = 256;
-        analyser.smoothingTimeConstant = 0.82;
-        src.connect(analyser);
-        analyser.connect(ctx.destination);
-        this._ctx = ctx; this._srcNode = src; this._analyser = analyser;
-        this._dataArr = new Uint8Array(analyser.frequencyBinCount);
+        if (!this._ctx) {
+          const ctx = new Ctx();
+          const analyser = ctx.createAnalyser();
+          analyser.fftSize = 256;
+          analyser.smoothingTimeConstant = 0.82;
+          analyser.connect(ctx.destination);
+          this._ctx = ctx; this._analyser = analyser;
+          this._dataArr = new Uint8Array(analyser.frequencyBinCount);
+        }
+        if (!this.audio.src) return;
+        let src = this._audioSources.get(this.audio);
+        if (!src) {
+          src = this._ctx.createMediaElementSource(this.audio);
+          this._audioSources.set(this.audio, src);
+        }
+        if (this._srcNode !== src) {
+          this._srcNode?.disconnect();
+          src.connect(this._analyser);
+          this._srcNode = src;
+        }
       } catch (e) { console.warn("AudioContext 初始化失败：", e); }
     },
 
@@ -368,7 +427,7 @@
           let matched = this.data.tracks.find((t) => t.name.toLowerCase() === baseName);
           if (!matched) matched = this.data.tracks[this.data.tracks.length - 1];
           if (matched) {
-            await this._persistLyrics(matched, text, f.name);
+            await this.setLyrics(matched.id, text);
             if (this.currentTrack() && this.currentTrack().id === matched.id) {
               this._lrcLines = parseLrc(text);
               this._lastLrcIdx = -1;
@@ -383,6 +442,7 @@
       if (added > 0 && this.data.current < 0) this.data.current = 0;
       this.save();
       MusicUI.render();
+      MusicUI.renderLyrics();
       return added;
     },
 
@@ -462,19 +522,23 @@
       if (idx < 0) return;
       const track = this.data.tracks[idx];
       const wasCurrent = this.data.current === idx;
+      if (wasCurrent) this.pause();
+      this._playbackCache.delete(this._playbackKey(track));
+      this._dropPrepared(this._playbackKey(track));
+      this._nextTrackId = null;
       this.data.tracks.splice(idx, 1);
       if (track && track.storage === "server" && track.url && window.SakuraMedia && SakuraMedia.removeByUrl) {
         await SakuraMedia.removeByUrl(track.url);
       }
-      if (track && track.lrcUrl && window.SakuraMedia && SakuraMedia.removeByUrl) {
-        SakuraMedia.removeByUrl(track.lrcUrl).catch(() => {});
+      if (track && window.SakuraMedia?.removeByUrl) {
+        for (const url of lyricFileUrls(track)) SakuraMedia.removeByUrl(url).catch(() => {});
       }
       // 只有本地 file 类型才在 IDB 里有实体
       if (track && track.kind !== "url") { try { await IDB.del(id); } catch (_) {} }
       if (wasCurrent) {
-        this.pause();
         this._revokeBlobUrl();
         this.audio && this.audio.removeAttribute("src");
+        this._playingTrackId = this._mediaTrackId = null;
         if (this.data.tracks.length) this.data.current = Math.min(idx, this.data.tracks.length - 1);
         else this.data.current = -1;
         this._lrcLines = [];
@@ -482,25 +546,31 @@
         this.data.current--;
       }
       this.save();
+      if (wasCurrent) this._lyricError = "";
       MusicUI.render();
+      MusicUI.renderLyrics();
     },
 
     async clearAll() {
       this.pause();
+      this.invalidatePlaybackUrls();
       this._revokeBlobUrl();
       this.audio && this.audio.removeAttribute("src");
+      this._playingTrackId = this._mediaTrackId = null;
       if (window.SakuraMedia && SakuraMedia.removeByUrl) {
         for (const t of this.data.tracks) {
           if (t && t.storage === "server" && t.url) await SakuraMedia.removeByUrl(t.url);
-          if (t && t.lrcUrl) SakuraMedia.removeByUrl(t.lrcUrl).catch(() => {});
+          if (t) for (const url of lyricFileUrls(t)) SakuraMedia.removeByUrl(url).catch(() => {});
         }
       }
       // 只清 IDB 里的本地文件；外链 URL 曲目无实体
       try { await IDB.clear(); } catch (_) {}
       this.data.tracks = []; this.data.current = -1;
       this._lrcLines = [];
+      this._lyricError = "";
       this.save();
       MusicUI.render();
+      MusicUI.renderLyrics();
     },
 
     _lxQuery(t, extra = {}) {
@@ -528,135 +598,373 @@
       return !!(t && this.currentTrack() && this.currentTrack().id === t.id);
     },
 
-    async fetchLyrics(t, { force = false } = {}) {
-      if (!t || (t.lrc && !force) || (this._lyricLoading && this.isCurrent(t))) return;
-      const gen = ++this._lyricGen;
-      const initialLyrics = t.lrc || "";
-      this._lyricTried = false;
-      this._lyricLoading = true;
-      MusicUI.renderLyrics();
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 35000);
-      try {
-        const lr = await fetch("/api/music/lyric?" + this._lxQuery(t).toString(), { signal: ctrl.signal });
-        const ld = await lr.json().catch(() => ({}));
-        if (gen !== this._lyricGen || (t.lrc || "") !== initialLyrics) return;
-        if (ld && ld.lrc && this.isCurrent(t)) {
-          await this.setLyrics(t.id, ld.lrc);
-        } else if (this.isCurrent(t) && !t.lrc) {
-          this._lyricTried = true;
-          MusicUI.renderLyrics();
+    _useLyricVersion(track, version) {
+      track.lrc = version.lrc || "";
+      track.lrcSource = version.sourceId;
+      track.lrcSourceName = version.sourceName;
+      if (version.lrcUrl) track.lrcUrl = version.lrcUrl;
+      else delete track.lrcUrl;
+      this.save();
+      if (this.isCurrent(track)) {
+        this._lrcLines = parseLrc(track.lrc);
+        this._lastLrcIdx = -1;
+        MusicUI.render();
+        MusicUI.renderLyrics();
+      }
+    },
+
+    selectLyricChannel(channelId) {
+      const track = this.currentTrack();
+      if (!track) return;
+      track.lyricChannel = channelId;
+      this._lyricError = "";
+      this.save();
+      return this.fetchLyrics(track, { channelId });
+    },
+
+    async fetchLyrics(t, { force = false, channelId = t?.lyricChannel || "auto" } = {}) {
+      if (!t) return;
+      t.lyricVersions ||= {};
+      t.lyricChannel ||= channelId;
+      const saved = t.lyricVersions[channelId];
+      if (!force && saved?.lrc) {
+        if (t.lyricChannel === channelId) this._useLyricVersion(t, saved);
+        return;
+      }
+      const key = `${t.id}:${channelId}`;
+      if (this._lyricRequests.has(key)) return this._lyricRequests.get(key);
+      const active = () => this.isCurrent(t) && t.lyricChannel === channelId;
+      if (active()) this._lyricError = "";
+      const job = Promise.resolve().then(async () => {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 35000);
+        try {
+          let version;
+          const fileUrl = saved?.lrcUrl || ((channelId === "saved" || channelId === "manual") && t.lrcUrl);
+          // Recover a previously uploaded file before asking an upstream lyric channel.
+          if (!force && fileUrl && window.SakuraMedia?.fetchLrcText) {
+            const lrc = await SakuraMedia.fetchLrcText(fileUrl);
+            if (lrc?.trim()) version = { ...saved, lrc, lrcUrl: fileUrl, sourceId: channelId, sourceName: "已保存歌词" };
+          }
+          if (!version && channelId !== "saved" && channelId !== "manual") {
+            const qs = this._lxQuery(t);
+            qs.set("trackId", t.id);
+            qs.set("lyricSourceId", channelId);
+            if (force) qs.set("fresh", "1");
+            const response = await fetch("/api/music/lyric?" + qs, { signal: ctrl.signal });
+            const body = await response.json().catch(() => ({}));
+            if (!response.ok || body.ok === false) throw new Error(body.error || "获取歌词失败，请重试");
+            if (typeof body.lrc === "string" && body.lrc.trim()) {
+              version = {
+                lrc: body.lrc, sourceId: body.sourceId || channelId,
+                sourceName: body.sourceName || LYRIC_CHANNELS.find(channel => channel.id === channelId)?.name || "平台歌词",
+                fetchedAt: body.fetchedAt || Date.now(),
+              };
+            }
+          }
+          if (!this.data.tracks.includes(t)) return;
+          if (version) {
+            // Save completed requests even when the listener has moved to another song/channel.
+            t.lyricVersions[channelId] = version;
+            if (version.sourceId !== channelId) t.lyricVersions[version.sourceId] = version;
+            if (t.lyricChannel === channelId) this._useLyricVersion(t, version);
+            else this.save();
+          } else if (active()) {
+            this._lyricError = t.lrc ? "该渠道暂无匹配歌词，已保留当前版本" : "该渠道暂无匹配歌词，可切换其他渠道";
+          }
+        } catch (error) {
+          if (active()) this._lyricError = error.name === "AbortError"
+            ? "获取歌词超时，请重试或切换渠道" : error.message || "获取歌词失败，请重试";
+        } finally {
+          clearTimeout(timer);
+          this._lyricRequests.delete(key);
+          if (active()) MusicUI.renderLyrics();
         }
-      } catch (_) {
-        if (gen === this._lyricGen && this.isCurrent(t) && !t.lrc) {
-          this._lyricTried = true;
-          MusicUI.renderLyrics();
+      });
+      this._lyricRequests.set(key, job);
+      if (active()) MusicUI.renderLyrics();
+      return job;
+    },
+
+    _playbackKey(t) { return t.kind === "lx" ? this._lxQuery(t).toString() : `${t.id}:${t.url || ""}`; },
+
+    _getPlaybackUrl(t, { signal, fresh = false, excludeSourceId = "" } = {}) {
+      if (signal?.aborted) return Promise.reject(signal.reason || playbackError("播放已取消"));
+      const key = this._playbackKey(t);
+      const cached = this._playbackCache.get(key);
+      if (!fresh && cached && cached.expiresAt > Date.now()
+        && !excludeSourceId.split(",").includes(cached.sourceId)) return Promise.resolve(cached);
+      const query = this._lxQuery(t, { fresh, excludeSourceId }).toString();
+      let entry = this._urlRequests.get(query);
+      if (!entry || entry.controller.signal.aborted) {
+        entry = { controller: new AbortController(), users: 0, done: false };
+        const request = entry;
+        const timer = setTimeout(() => request.controller.abort(playbackError("获取播放地址超时", "TimeoutError")), 14000);
+        request.promise = Promise.resolve().then(async () => {
+          const response = await fetch("/api/music/url?" + query, { signal: request.controller.signal });
+          const data = await response.json().catch(() => ({}));
+          if (request.controller.signal.aborted) throw request.controller.signal.reason;
+          if (!response.ok || !data?.ok) throw new Error(data?.error || "暂无可播放地址，请稍后重试");
+          // Keep addresses/tickets in memory, with a margin before their server expiry.
+          data.expiresAt = Math.min(Number(data.expiresAt) || Date.now() + 300000, Date.now() + 300000) - 15000;
+          this._playbackCache.set(key, data);
+          if (this._playbackCache.size > 32) this._playbackCache.delete(this._playbackCache.keys().next().value);
+          return data;
+        }).finally(() => {
+          clearTimeout(timer);
+          request.done = true;
+          if (this._urlRequests.get(query) === request) this._urlRequests.delete(query);
+        });
+        this._urlRequests.set(query, entry);
+      }
+      entry.users++;
+      return new Promise((resolve, reject) => {
+        let done = false;
+        const finish = (fn, value) => {
+          if (done) return;
+          done = true;
+          signal?.removeEventListener("abort", abort);
+          entry.users--;
+          if (!entry.users && !entry.done) entry.controller.abort(playbackError("播放已取消"));
+          fn(value);
+        };
+        const abort = () => finish(reject, signal.reason || playbackError("播放已取消"));
+        signal?.addEventListener("abort", abort, { once: true });
+        entry.promise.then(value => finish(resolve, value), error => finish(reject, error));
+      });
+    },
+
+    _nextIndex() {
+      const { tracks, current, shuffle, loop } = this.data;
+      if (!tracks.length) return -1;
+      if (loop === "one") return Math.max(0, current);
+      if (shuffle) {
+        if (tracks.length === 1) return 0;
+        const queued = tracks.findIndex(track => track.id === this._nextTrackId);
+        if (queued >= 0 && queued !== current) return queued;
+        let next;
+        do { next = Math.floor(Math.random() * tracks.length); } while (next === current);
+        this._nextTrackId = tracks[next].id;
+        return next;
+      }
+      const next = (current + 1) % tracks.length;
+      return next === 0 && loop === "none" && current === tracks.length - 1 ? -1 : next;
+    },
+
+    prepareIndex(idx) {
+      const track = this.data.tracks[idx];
+      if (!track || !["lx", "url"].includes(track.kind)) return Promise.resolve(null);
+      if (this.isCurrent(track) && (this._playController || this._playingTrackId === track.id)) return Promise.resolve(null);
+      const key = this._playbackKey(track);
+      let entry = this._preparedPlayback.get(key);
+      if (entry && !entry.controller.signal.aborted && (!entry.data || entry.data.expiresAt > Date.now()) && !entry.audio?.error) return entry.promise;
+      this._dropPrepared(key);
+      if ((this._preparationFailures.get(key) || 0) > Date.now()) return Promise.resolve(null);
+      const controller = new AbortController();
+      entry = { controller, trackId: track.id };
+      this._preparedPlayback.set(key, entry);
+      // At most two silent candidates; the active player is held separately.
+      while (this._preparedPlayback.size > 2) {
+        const evict = [...this._preparedPlayback.keys()].find(candidate => candidate !== key && candidate !== this._prefetchKey);
+        this._dropPrepared(evict || this._preparedPlayback.keys().next().value);
+      }
+      entry.promise = Promise.resolve().then(async () => {
+        const data = track.kind === "lx" ? await this._getPlaybackUrl(track, { signal: controller.signal })
+          : { url: track.url, expiresAt: Infinity };
+        if (controller.signal.aborted || !this.data.tracks.includes(track)) return null;
+        entry.data = data;
+        this._preparationFailures.delete(key);
+        // Metadata preload lets the browser prepare the decoder without downloading a whole song deliberately.
+        if (!window.navigator?.connection?.saveData) {
+          const audio = this._createAudio();
+          entry.audio = audio;
+          entry.onError = () => {
+            this._preparationFailures.set(key, Date.now() + 30000);
+            if (this._preparationFailures.size > 32) this._preparationFailures.delete(this._preparationFailures.keys().next().value);
+            if (this._preparedPlayback.get(key) === entry) this._dropPrepared(key);
+          };
+          audio.addEventListener("error", entry.onError, { once: true });
+          audio.src = data.proxy || data.url;
+          audio.load();
         }
-      } finally {
-        clearTimeout(timer);
-        if (gen === this._lyricGen && this.isCurrent(t)) {
-          this._lyricLoading = false;
-          MusicUI.renderLyrics();
+        return entry;
+      }).catch(() => {
+        if (!controller.signal.aborted) this._preparationFailures.set(key, Date.now() + 30000);
+        if (this._preparationFailures.size > 32) this._preparationFailures.delete(this._preparationFailures.keys().next().value);
+        if (this._preparedPlayback.get(key) === entry) this._dropPrepared(key);
+        return null;
+      });
+      return entry.promise;
+    },
+
+    _dropPrepared(key) {
+      const entry = this._preparedPlayback.get(key);
+      if (!entry) return;
+      this._preparedPlayback.delete(key);
+      entry.controller.abort(playbackError("预取已取消"));
+      if (entry.audio) {
+        entry.audio.removeEventListener("error", entry.onError);
+        if (entry.audio !== this.audio) {
+          entry.audio.pause();
+          entry.audio.removeAttribute("src");
+          entry.audio.load();
         }
       }
     },
 
-    async playIndex(idx) {
-      if (idx < 0 || idx >= this.data.tracks.length) return;
+    _cancelPrepared() {
+      for (const key of this._preparedPlayback.keys()) this._dropPrepared(key);
+      this._prefetchKey = null;
+    },
+
+    _takePrepared(track, data) {
+      const key = this._playbackKey(track);
+      const entry = this._preparedPlayback.get(key);
+      if (!entry?.audio || entry.audio.error || entry.data?.expiresAt <= Date.now()
+        || (entry.data.proxy || entry.data.url) !== (data.proxy || data.url)) return null;
+      this._preparedPlayback.delete(key);
+      entry.audio.removeEventListener("error", entry.onError);
+      entry.controller.abort(playbackError("已交给播放器"));
+      this.audio = entry.audio;
+      this.applyVolume();
+      this._ensureAudioCtx();
+      return this.audio;
+    },
+
+    _prefetchNext() {
+      const next = this._nextIndex();
+      const key = next >= 0 && next !== this.data.current ? this._playbackKey(this.data.tracks[next]) : null;
+      if (this._prefetchKey && this._prefetchKey !== key) this._dropPrepared(this._prefetchKey);
+      this._prefetchKey = key;
+      if (key) this.prepareIndex(next);
+    },
+
+    invalidatePlaybackUrls() {
+      this._playbackCache.clear();
+      this._cancelPrepared();
+      this._preparationFailures.clear();
+      this._cancelPendingPlayback();
+      for (const request of this._urlRequests.values()) request.controller.abort(playbackError("音源已更新"));
+      MusicUI.render();
+    },
+
+    _cancelPendingPlayback() {
+      const controller = this._playController;
+      this._playController = this._playPromise = null;
+      this._resolving = false;
+      if (!controller) return;
+      controller.abort(playbackError("播放已取消"));
+      if (this.audio) {
+        this.audio.pause();
+        this.audio.removeAttribute("src");
+        this.audio.load();
+      }
+      this._playingTrackId = this._mediaTrackId = null;
+    },
+
+    playIndex(idx) {
+      if (idx < 0 || idx >= this.data.tracks.length) return Promise.resolve();
       const t = this.data.tracks[idx];
+      if (this.isCurrent(t) && this._playController) return this._playPromise;
       const audio = this.ensureAudio();
+      if (this.isCurrent(t) && this._playingTrackId === t.id && audio.src && !audio.error) {
+        audio.currentTime = 0;
+        return this.play();
+      }
+      this._cancelPendingPlayback();
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
+      this._playingTrackId = this._mediaTrackId = null;
+      this._nextTrackId = null;
       this._revokeBlobUrl();
       this.data.current = idx;
       this._lrcLines = parseLrc(t.lrc || "");
       this._lastLrcIdx = -1;
-      this._lyricGen = (this._lyricGen || 0) + 1;
-      this._lyricLoading = false;
-      this._lyricTried = !!t.lrc;
-      this._resolving = t.kind === "lx";
+      this._lyricError = "";
+      this._resolving = true;
+      this._ensureAudioCtx();
+      if (this._ctx?.state === "suspended") this._ctx.resume().catch(() => {});
+      const controller = new AbortController();
+      this._playController = controller;
       this.save();
       MusicUI.render();
       MusicUI.renderLyrics();
-
+      MusicUI.loadLyricSources(t);
       if (!t.lrc) this.fetchLyrics(t);
+      this._playPromise = this._playTrack(t, audio, controller);
+      return this._playPromise;
+    },
 
-      if (t.kind === "lx") {
-        toast("正在向音源要播放地址…");
-        const pull = async (opts) => {
-          const r = await fetch("/api/music/url?" + this._lxQuery(t, opts).toString());
-          return r.json().catch(() => ({}));
-        };
-        try {
+    async _playTrack(t, audio, controller) {
+      const { signal } = controller;
+      const timer = setTimeout(() => controller.abort(playbackError("播放请求超时，请重试或更换音源", "TimeoutError")), PLAYBACK_TIMEOUT_MS);
+      const check = () => {
+        if (signal.aborted) throw signal.reason || playbackError("播放已取消");
+        if (this._playController !== controller || !this.isCurrent(t)) throw playbackError("歌曲已切换");
+      };
+      try {
+        if (t.kind === "lx") {
           const rejected = new Set();
-          let playbackStarted = false;
+          let started = false;
           for (let attempt = 0; attempt < 22; attempt++) {
-            const data = await pull({ fresh: attempt > 0, excludeSourceId: [...rejected].join(",") });
-            if (!this.isCurrent(t)) return;
-            if (!data?.ok) throw new Error(data?.error || "已尝试其他音源，暂无可播放地址");
-            t.lastUrl = data.url;
-            t.sourceName = (data.sourceName || "音源") + (data.fallbackFrom ? " · 跨源" : "");
-            this.save();
+            const cached = !attempt && this._playbackCache.get(this._playbackKey(t));
+            const data = cached && cached.expiresAt > Date.now() ? cached
+              : await this._getPlaybackUrl(t, { signal, fresh: attempt > 0, excludeSourceId: [...rejected].join(",") });
+            check();
+            audio = this._takePrepared(t, data) || audio;
+            this._mediaTrackId = t.id;
             try {
-              await this._startPlayback(audio, [data.proxy, data.url]);
-              playbackStarted = true;
+              await this._startPlayback(audio, [data.proxy, data.url], signal);
+              check();
+              t.lastUrl = data.url;
+              t.sourceName = (data.sourceName || "音源") + (data.fallbackFrom ? " · 跨源" : "");
+              started = true;
               break;
             } catch (error) {
-              if (!this.isCurrent(t)) return;
+              check();
+              if (error.name === "NotAllowedError") throw error;
+              this._playbackCache.delete(this._playbackKey(t));
               if (!data.sourceId || rejected.has(data.sourceId)) throw error;
               rejected.add(data.sourceId);
-              toast("当前音源不可用，正在切换备用音源…");
             }
           }
-          if (!playbackStarted) throw new Error("已尝试所有音源，暂无可播放地址");
+          if (!started) throw new Error("已尝试所有音源，暂无可播放地址");
+        } else if (t.kind === "url") {
+          audio = this._takePrepared(t, { url: t.url }) || audio;
+          this._mediaTrackId = t.id;
+          await this._startPlayback(audio, [String(t.url || "").trim()], signal);
+        } else {
+          if (serverStorageRequired()) throw new Error("本地音乐文件已禁用，请迁移或重新上传到服务端");
+          let blob;
+          try { blob = await IDB.get(t.id); } catch (_) {}
+          check();
+          if (!blob) { toast("本地文件已丢失，将从列表移除"); await this.removeTrack(t.id); return; }
+          const url = URL.createObjectURL(blob);
+          this._blobUrl = url;
+          this._mediaTrackId = t.id;
+          await this._startPlayback(audio, [url], signal);
+        }
+        check();
+        this._playingTrackId = t.id;
+        if (Number.isFinite(audio.duration)) t.duration = audio.duration;
+        this.save();
+        this._prefetchNext();
+      } catch (error) {
+        if (this._playController !== controller || !this.isCurrent(t) || error.name === "AbortError") return;
+        audio.pause();
+        audio.removeAttribute("src");
+        audio.load();
+        this._playingTrackId = this._mediaTrackId = null;
+        toast("播放失败：" + (error.name === "NotAllowedError" ? "请再次点击播放" : error.message || error), 5200);
+      } finally {
+        clearTimeout(timer);
+        if (this._playController === controller) {
+          this._playController = this._playPromise = null;
           this._resolving = false;
-        } catch (e) {
-          if (!this.isCurrent(t)) return;
-          this._resolving = false;
-          toast("播放失败：" + (e.message || e), 5200);
           MusicUI.render();
-          return;
-        }
-      } else if (t.kind === "url") {
-        const raw = String(t.url || "").trim();
-        try {
-          await this._startPlayback(audio, [raw]);
-        } catch (e) {
-          toast("播放失败：" + (e.message || e) + "（该在线源可能不允许跨域）");
-          MusicUI.render();
-          return;
-        }
-      } else {
-        if (serverStorageRequired()) {
-          toast("本地音乐文件已禁用，请迁移或重新上传到服务端", 3200);
-          return;
-        }
-        let blob;
-        try { blob = await IDB.get(t.id); } catch (_) {}
-        if (!blob) { toast("本地文件已丢失，将从列表移除"); await this.removeTrack(t.id); return; }
-        const url = URL.createObjectURL(blob);
-        this._blobUrl = url;
-        try {
-          await this._startPlayback(audio, [url]);
-        } catch (e) {
-          toast("播放失败：" + (e.message || e));
-          MusicUI.render();
-          return;
-        }
-      }
-
-      if (!this.isCurrent(t)) return;
-      this.save();
-      MusicUI.render();
-      MusicUI.renderLyrics();
-      // 若服务端有歌词文件但本地 inline 为空，异步补回
-      if (!t.lrc && t.lrcUrl && window.SakuraMedia && SakuraMedia.fetchLrcText) {
-        SakuraMedia.fetchLrcText(t.lrcUrl).then((text) => {
-          if (!text || !this.isCurrent(t)) return;
-          t.lrc = text;
-          this._lrcLines = parseLrc(text);
-          this._lastLrcIdx = -1;
-          this.save();
           MusicUI.renderLyrics();
-        }).catch(() => {});
+        }
       }
     },
 
@@ -670,55 +978,64 @@
       })[code] || (audio && audio.error && audio.error.message) || "播放失败";
     },
 
-    _waitAndPlay(audio, timeoutMs = 12000) {
+    _waitAndPlay(audio, url, signal, timeoutMs = MEDIA_START_TIMEOUT_MS) {
       return new Promise((resolve, reject) => {
         let settled = false;
         const finish = (fn) => (arg) => {
           if (settled) return;
           settled = true;
           clearTimeout(timer);
-          audio.removeEventListener("canplay", onReady);
           audio.removeEventListener("playing", onReady);
           audio.removeEventListener("error", onErr);
+          signal?.removeEventListener("abort", onAbort);
           fn(arg);
         };
-        const onReady = finish(() => {
-          audio.play().then(resolve).catch(reject);
-        });
+        const onReady = finish(resolve);
         const onErr = finish(() => reject(new Error(this._mediaErrorMessage(audio))));
-        const timer = setTimeout(() => onErr(), timeoutMs);
-        audio.addEventListener("canplay", onReady, { once: true });
+        const onAbort = finish(() => reject(signal.reason || playbackError("播放已取消")));
+        const failed = finish(reject);
+        const timer = setTimeout(() => failed(playbackError("音频加载超时", "TimeoutError")), timeoutMs);
+        if (signal?.aborted) { onAbort(); return; }
+        signal?.addEventListener("abort", onAbort, { once: true });
         audio.addEventListener("playing", onReady, { once: true });
         audio.addEventListener("error", onErr, { once: true });
-        const p = audio.play();
-        if (p && typeof p.then === "function") {
-          p.then(finish(() => resolve())).catch(() => { /* wait for canplay/error */ });
+        try {
+          audio.removeAttribute("crossorigin");
+          const assigned = audio.getAttribute ? audio.getAttribute("src") : audio.src;
+          if (assigned !== url || audio.error) {
+            audio.src = url;
+            audio.load();
+          }
+          audio.preload = "auto";
+          const p = audio.play();
+          if (p && typeof p.then === "function") p.then(onReady, failed);
+        } catch (error) {
+          failed(error);
         }
       });
     },
 
-    async _startPlayback(audio, urls) {
+    async _startPlayback(audio, urls, signal) {
       const list = [];
       for (const u of urls || []) {
         if (u && !list.includes(u)) list.push(u);
       }
       let lastErr = null;
-      this._playRetrying = true;
+      this._playRetrying = ++this._playRetryCount > 0;
       try {
         for (const url of list) {
+          if (signal?.aborted) throw signal.reason || playbackError("播放已取消");
           try {
-            audio.removeAttribute("crossorigin");
-            const waiter = this._waitAndPlay(audio);
-            audio.src = url;
-            audio.load();
-            await waiter;
+            await this._waitAndPlay(audio, url, signal);
             return url;
           } catch (e) {
+            if (signal?.aborted || e.name === "NotAllowedError") throw e;
+            audio.pause();
             lastErr = e;
           }
         }
       } finally {
-        this._playRetrying = false;
+        this._playRetrying = --this._playRetryCount > 0;
       }
       throw lastErr || new Error("无法播放");
     },
@@ -728,7 +1045,8 @@
     },
 
     async play() {
-      if (!this.audio || !this.audio.src) {
+      if (this._playController) return this._playPromise;
+      if (!this.audio || !this.audio.src || this._playingTrackId !== this.currentTrack()?.id || this.audio.error) {
         if (this.data.current < 0 && this.data.tracks.length) return this.playIndex(0);
         if (this.data.current >= 0) return this.playIndex(this.data.current);
         return;
@@ -736,27 +1054,24 @@
       if (this._ctx && this._ctx.state === "suspended") {
         try { await this._ctx.resume(); } catch (_) {}
       }
-      try { await this.audio.play(); }
+      try { await this.audio.play(); this._prefetchNext(); }
       catch (e) { toast("播放失败：" + (e.message || e)); }
     },
-    pause() { this.audio && this.audio.pause(); },
+    pause() {
+      this._cancelPendingPlayback();
+      this._cancelPrepared();
+      this.audio && this.audio.pause();
+      MusicUI.render();
+    },
     async togglePlay() {
-      if (!this.audio || this.audio.paused) await this.play();
+      if (this._resolving) this.pause();
+      else if (!this.audio || this.audio.paused) await this.play();
       else this.pause();
     },
 
     async next() {
-      const len = this.data.tracks.length;
-      if (!len) return;
-      if (this.data.loop === "one") return this.playIndex(this.data.current);
-      let nx;
-      if (this.data.shuffle) {
-        if (len === 1) nx = 0;
-        else { do { nx = Math.floor(Math.random() * len); } while (nx === this.data.current); }
-      } else {
-        nx = (this.data.current + 1) % len;
-        if (nx === 0 && this.data.loop === "none" && this.data.current === len - 1) { this.pause(); return; }
-      }
+      const nx = this._nextIndex();
+      if (nx < 0) { this.pause(); return; }
       return this.playIndex(nx);
     },
     async prev() {
@@ -802,46 +1117,60 @@
       this.save();
       MusicUI.renderVolume();
     },
-    setShuffle(b) { this.data.shuffle = !!b; this.save(); MusicUI.render(); },
+    setShuffle(b) {
+      this.data.shuffle = !!b;
+      this._nextTrackId = null;
+      this.save();
+      if (this.audio && !this.audio.paused && !this._resolving) this._prefetchNext();
+      MusicUI.render();
+    },
     cycleLoop() {
       const order = ["none", "all", "one"];
       const i = order.indexOf(this.data.loop);
       this.data.loop = order[(i + 1) % order.length];
+      this._nextTrackId = null;
       this.save();
+      if (this.audio && !this.audio.paused && !this._resolving) this._prefetchNext();
       MusicUI.render();
     },
     async setLyrics(id, lrc) {
       const t = this.data.tracks.find((x) => x.id === id);
       if (!t) return;
-      t.lrc = lrc || "";
-      delete t.lrcSource;
-      if (this.currentTrack() && this.currentTrack().id === id) {
-        this._lrcLines = parseLrc(lrc || "");
-        this._lastLrcIdx = -1;
-        MusicUI.renderLyrics();
-      }
-      if (typeof MusicUI !== "undefined" && MusicUI.render) MusicUI.render();
-      await this._persistLyrics(t, lrc || "", (t.name || "lyric") + ".lrc");
+      t.lyricVersions ||= {};
+      const version = { lrc: lrc || "", sourceId: "manual", sourceName: "手动歌词", fetchedAt: Date.now() };
+      const prevUrl = t.lyricVersions.manual?.lrcUrl || (t.lyricChannel === "saved" ? t.lrcUrl : null);
+      t.lyricVersions.manual = version;
+      t.lyricChannel = "manual";
+      this._lyricError = "";
+      this._useLyricVersion(t, version);
+      await this._persistLyrics(t, version, (t.name || "lyric") + ".lrc", prevUrl);
     },
 
-    /** 写入歌词：服务端模式下同时落盘到 /api/media/lrc，并清掉旧文件；总是保留 inline 文本作为兜底 */
-    async _persistLyrics(track, text, filename) {
-      track.lrc = text || "";
-      const useServer = window.SakuraMedia && SakuraMedia.enabled && SakuraMedia.uploadLrc;
+    /** Manual lyrics also keep an uploaded file; inline text is saved before the upload. */
+    async _persistLyrics(track, version, filename, prevUrl) {
+      const text = version.lrc;
+      const useServer = window.SakuraMedia?.enabled?.() && SakuraMedia.uploadLrc;
       if (useServer && text) {
         try {
-          const prevUrl = track.lrcUrl;
           const up = await SakuraMedia.uploadLrc(text, filename);
-          if (up && up.url) track.lrcUrl = up.url;
-          if (prevUrl && prevUrl !== track.lrcUrl && SakuraMedia.removeByUrl) {
-            SakuraMedia.removeByUrl(prevUrl).catch(() => {});
+          if (up?.url) {
+            if (!this.data.tracks.includes(track) || track.lyricVersions.manual !== version) {
+              SakuraMedia.removeByUrl?.(up.url).catch(() => {});
+              return;
+            }
+            version.lrcUrl = up.url;
+            if (track.lyricChannel === "manual") track.lrcUrl = up.url;
+          }
+          if (prevUrl && up?.url && prevUrl !== up.url && SakuraMedia.removeByUrl) {
+            const referenced = Object.values(track.lyricVersions).some(item => item !== version && item.lrcUrl === prevUrl);
+            if (!referenced) SakuraMedia.removeByUrl(prevUrl).catch(() => {});
           }
         } catch (e) {
           console.warn("[music] 歌词落盘失败，已保留 inline 文本", e);
         }
-      } else if (useServer && !text && track.lrcUrl && SakuraMedia.removeByUrl) {
-        SakuraMedia.removeByUrl(track.lrcUrl).catch(() => {});
-        delete track.lrcUrl;
+      } else if (useServer && !text && prevUrl && SakuraMedia.removeByUrl) {
+        const referenced = Object.values(track.lyricVersions).some(item => item.lrcUrl === prevUrl);
+        if (!referenced) SakuraMedia.removeByUrl(prevUrl).catch(() => {});
       }
       this.save();
     },
@@ -849,6 +1178,14 @@
     _onTime() {
       MusicUI.renderProgress();
       this._updateLyric();
+      if (!this.audio || this.audio.paused || this._resolving) return;
+      const next = this._nextIndex();
+      if (next < 0 || next === this.data.current) return;
+      const key = this._playbackKey(this.data.tracks[next]);
+      const prepared = this._preparedPlayback.get(key);
+      if ((!prepared || prepared.data?.expiresAt <= Date.now()) && (this._preparationFailures.get(key) || 0) <= Date.now()) {
+        this._prefetchNext();
+      }
     },
     _onEnded() {
       if (this.data.loop === "one") return this.playIndex(this.data.current);
@@ -1036,6 +1373,27 @@
         if (idx >= 0) Music.playIndex(idx);
       });
 
+      let hoverTimer;
+      $("#music-list").addEventListener("pointerover", event => {
+        clearTimeout(hoverTimer);
+        if (event.pointerType !== "mouse" || event.target.closest("button")) return;
+        const item = event.target.closest(".music-track");
+        if (!item || item.contains(event.relatedTarget)) return;
+        hoverTimer = setTimeout(() => {
+          const idx = Music.data.tracks.findIndex(track => track.id === item.dataset.tid);
+          Music.prepareIndex(idx);
+        }, 120);
+      });
+      $("#music-list").addEventListener("pointerleave", () => clearTimeout(hoverTimer));
+      for (const event of ["pointerenter", "focus"]) {
+        $("#music-next").addEventListener(event, () => Music.prepareIndex(Music._nextIndex()));
+        $("#music-prev").addEventListener(event, () => {
+          if (Music.data.tracks.length && (!Music.audio || Music.audio.currentTime <= 3)) {
+            Music.prepareIndex((Music.data.current - 1 + Music.data.tracks.length) % Music.data.tracks.length);
+          }
+        });
+      }
+
       // 拖拽导入
       panel.addEventListener("dragover", (e) => { e.preventDefault(); panel.classList.add("drag-in"); });
       panel.addEventListener("dragleave", (e) => {
@@ -1051,13 +1409,23 @@
         const btn = e.target.closest("[data-act=fetch-lyrics]");
         if (!btn) return;
         const t = Music.currentTrack();
-        if (t) Music.fetchLyrics(t, { force: true });
+        if (t) {
+          if (t.lyricChannel === "manual" || t.lyricChannel === "saved") Music.selectLyricChannel("auto");
+          else Music.fetchLyrics(t, { force: true });
+        }
+      });
+      $("#music-lyric-source")?.addEventListener("change", (event) => Music.selectLyricChannel(event.target.value));
+      $("#music-lyric-refresh")?.addEventListener("click", () => {
+        const track = Music.currentTrack();
+        if (track) Music.fetchLyrics(track, { force: true });
       });
 
       this.render();
+      this.renderLyrics();
       // 若已有曲目，预加载当前（不自动播放）
       if (Music.data.tracks.length && Music.data.current >= 0) {
         Music.ensureAudio();
+        if (!document.body.classList.contains("pre-auth")) Music.prepareIndex(Music.data.current);
       }
     },
 
@@ -1069,6 +1437,10 @@
       document.body.classList.add("music-open");
       this.render();
       this.renderLyrics();
+      const track = Music.currentTrack();
+      Music.prepareIndex(Music.data.current);
+      this.loadLyricSources(track);
+      if (track && !track.lrc) Music.fetchLyrics(track);
       this.startVisualizer();
       try { window.PanelRouter?.set("music"); } catch (_) {}
     },
@@ -1090,15 +1462,17 @@
       const ICO_LOOP_ONE = `<span class="ui-ico" data-ico="loop-one" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/><path d="M11 10h1v4"/><path d="M10 14h3"/></svg></span>`;
       const playBtn = $("#music-play");
       if (playBtn) {
-        playBtn.innerHTML = playing ? ICO_PAUSE : ICO_PLAY;
-        playBtn.setAttribute("aria-label", playing ? "暂停" : "播放");
-        playBtn.setAttribute("data-tip", playing ? "暂停" : "播放");
+        const label = Music._resolving ? "取消播放请求" : playing ? "暂停" : "播放";
+        playBtn.innerHTML = playing || Music._resolving ? ICO_PAUSE : ICO_PLAY;
+        playBtn.setAttribute("aria-label", label);
+        playBtn.setAttribute("data-tip", label);
+        playBtn.setAttribute("aria-busy", String(Music._resolving));
       }
       $("#music-title").textContent = t ? t.name : "— 没有歌曲 —";
       const platLabel = { kw: "酷我", kg: "酷狗", wy: "网易", tx: "QQ", mg: "咪咕", joox: "JOOX" };
       $("#music-meta").textContent = t
         ? (t.kind === "lx"
-          ? `${[t.artists, platLabel[t.platform] || t.platform, t.sourceName].filter(Boolean).join(" · ")}`
+          ? `${[t.artists, platLabel[t.platform] || t.platform, Music._resolving ? "准备播放…" : t.sourceName].filter(Boolean).join(" · ")}`
           : t.kind === "url"
             ? `${t.artists ? t.artists + " · " : ""}在线 URL · ${(t.mime || "").split("/")[1] || "流式"}`
             : `${fmtSize(t.size)} · ${(t.mime || "").split("/")[1] || "音频"}`)
@@ -1157,6 +1531,50 @@
       }
       this.renderProgress();
       this.renderVolume();
+      this.renderLyricControls();
+    },
+
+    async loadLyricSources(track) {
+      if (!track) return;
+      if (this._lyricSourcesTrack !== track.id) {
+        this._lyricSources = LYRIC_CHANNELS;
+        this._lyricSourcesTrack = track.id;
+        this.renderLyricControls();
+      }
+      try {
+        const response = await fetch("/api/music/lyric/sources?" + Music._lxQuery(track));
+        const body = await response.json();
+        if (response.ok && body.ok && Array.isArray(body.items) && Music.isCurrent(track)) {
+          this._lyricSources = body.items;
+          this.renderLyricControls();
+        }
+      } catch (_) {}
+    },
+
+    renderLyricControls() {
+      const track = Music.currentTrack();
+      const select = $("#music-lyric-source");
+      const refresh = $("#music-lyric-refresh");
+      const status = $("#music-lyric-status");
+      const channelId = track?.lyricChannel || (track?.lrc || track?.lrcUrl ? "saved" : "auto");
+      const channels = [...(this._lyricSources || LYRIC_CHANNELS)];
+      for (const [id, version] of Object.entries(track?.lyricVersions || {})) {
+        if (!channels.some(channel => channel.id === id)) channels.push({ id, name: version.sourceName || "已保存歌词" });
+      }
+      if (!channels.some(channel => channel.id === channelId)) channels.push({ id: channelId, name: "已保存歌词" });
+      if (select) {
+        const markup = channels.map(channel => `<option value="${escapeHtml(channel.id)}">${escapeHtml(channel.name)}</option>`).join("");
+        if (select.innerHTML !== markup) select.innerHTML = markup;
+        select.value = channelId;
+        select.disabled = !track;
+      }
+      Music._lyricLoading = !!track && Music._lyricRequests.has(`${track.id}:${channelId}`);
+      if (refresh) refresh.disabled = !track || Music._lyricLoading || channelId === "manual" || channelId === "saved";
+      if (status) {
+        status.textContent = !track ? "获取后自动保存，可切换渠道"
+          : Music._lyricLoading ? "正在获取歌词…"
+          : Music._lyricError || (track.lrc ? `已保存 · ${track.lrcSourceName || "歌词"}` : "获取后自动保存，可切换渠道");
+      }
     },
 
     renderVolume() {
@@ -1197,7 +1615,10 @@
     renderLyrics() {
       const box = $("#music-lyrics");
       if (!box) return;
-      const lines = Music._lrcLines || [];
+      this.renderLyricControls();
+      const track = Music.currentTrack();
+      const lines = Music._lrcLines = parseLrc(track?.lrc || "");
+      Music._lastLrcIdx = -1;
       if (!lines.length) {
         const t = Music.currentTrack();
         if (Music._lyricLoading) {
@@ -1219,6 +1640,7 @@
         return;
       }
       box.innerHTML = lines.map((l, i) => `<div class="lyric-line" data-idx="${i}">${escapeHtml(l.text)}</div>`).join("");
+      Music._updateLyric();
     },
 
     highlightLyric(idx) {
@@ -1310,7 +1732,7 @@
       // 未登录（pre-auth）时禁用音乐快捷键，避免登录页可唤出/播放音乐
       if (document.body.classList.contains("pre-auth")) return;
       const tag = document.activeElement?.tagName;
-      const inInput = tag === "INPUT" || tag === "TEXTAREA" || document.activeElement?.isContentEditable;
+      const inInput = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || document.activeElement?.isContentEditable;
       if (e.altKey && (e.key === "m" || e.key === "M")) {
         e.preventDefault();
         MusicUI.toggle();
@@ -1318,7 +1740,7 @@
       }
       if (!MusicUI.isVisible()) return;
       if (e.key === "Escape" && !inInput) { MusicUI.hide(); return; }
-      if (e.code === "Space" && !inInput) { e.preventDefault(); Music.togglePlay(); }
+      if (e.code === "Space" && !inInput && tag !== "BUTTON") { e.preventDefault(); Music.togglePlay(); }
     });
   });
 

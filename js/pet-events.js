@@ -10,19 +10,22 @@
 
   const PRIORITY = {
     idle: 0,
-    done: 10,
+    done: 40,
     syncing: 20,
-    waiting: 25,
+    waiting: 70,
     thinking: 30,
     working: 30,
-    error: 40,
-    offline: 50,
+    error: 50,
+    offline: 60,
+    review: 30,
   };
 
   const EVENT_MAP = {
     "nav:ai:start": { source: "ai", status: "thinking", detail: "AI 回复中" },
-    "nav:ai:done": { source: "ai", status: "done", detail: "AI 完成", ttl: 2600 },
-    "nav:ai:error": { source: "ai", status: "error", detail: "AI 出错", ttl: 3200 },
+    "nav:ai:done": { source: "ai", status: "done", detail: "AI 完成" },
+    "nav:ai:error": { source: "ai", status: "error", detail: "AI 出错" },
+    "nav:ai:needs-input": { source: "ai", status: "waiting", detail: "AI 需要你的输入" },
+    "nav:ai:review": { source: "ai", status: "review", detail: "检查结果" },
     "nav:sync:start": { source: "sync", status: "syncing", detail: "同步数据" },
     "nav:sync:done": { source: "sync", status: "done", detail: "已同步", ttl: 1800 },
     "nav:sync:error": { source: "sync", status: "error", detail: "同步失败", ttl: 3000 },
@@ -48,6 +51,7 @@
       this.setTimer = setTimer;
       this.clearTimer = clearTimer;
       this.entries = new Map();
+      this.activities = new Map();
       this.timers = new Map();
       this.subscribers = new Set();
       this.lastEvent = new Map();
@@ -56,6 +60,18 @@
 
     get() {
       return { ...this.current };
+    }
+
+    getActivities() {
+      return [...this.activities.values()].sort((a, b) => (PRIORITY[b.status] || 0) - (PRIORITY[a.status] || 0) || b.at - a.at).map(item => ({ ...item }));
+    }
+
+    acknowledge(source) {
+      const entry = this.activities.get(source);
+      if (!entry || !["done", "error"].includes(entry.status)) return false;
+      this.activities.delete(source);
+      this.clear(source);
+      return true;
     }
 
     on(fn) {
@@ -68,12 +84,17 @@
       const source = String(options.source || "manual");
       this.clearTimer(this.timers.get(source));
       this.timers.delete(source);
-      if (normalized === "idle") this.entries.delete(source);
+      if (normalized === "idle") { this.entries.delete(source); this.activities.delete(source); }
       else this.entries.set(source, { status: normalized, detail: String(detail || ""), at: this.now() });
+      if (normalized !== "idle") {
+        this.activities.set(source, { source, status: normalized, detail: String(detail || ""), at: this.now(), unread: ["done", "error", "waiting"].includes(normalized) });
+        if (this.activities.size > 20) this.activities.delete(this.activities.keys().next().value);
+      }
       if (Number(options.ttl) > 0) {
         this.timers.set(source, this.setTimer(() => {
           this.entries.delete(source);
           this.timers.delete(source);
+          if (!this.activities.get(source)?.unread) this.activities.delete(source);
           this._emit();
         }, Number(options.ttl)));
       }
@@ -89,6 +110,7 @@
       this.clearTimer(this.timers.get(key));
       this.timers.delete(key);
       this.entries.delete(key);
+      this.activities.delete(key);
       this._emit();
     }
 
@@ -115,7 +137,7 @@
         return (PRIORITY[b.status] || 0) - (PRIORITY[a.status] || 0) || b.at - a.at;
       })[0];
       const next = active ? { status: active.status, detail: active.detail } : { status: "idle", detail: "" };
-      if (next.status === this.current.status && next.detail === this.current.detail) return;
+      // Subscribers also receive changes to lower-priority tasks in the activity tray.
       this.current = next;
       for (const fn of this.subscribers) {
         try { fn(this.get()); } catch (_) {}

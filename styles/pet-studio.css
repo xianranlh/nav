@@ -39,3 +39,10 @@ html body .pet-character-panel .pet-panel-head .pet-btn { font-size: 12px; paddi
   html body .pet-panel { padding: 18px; }
   html body .pet-panel-head h2 { font-size: 20px; }
 }
+
+/* Keep the original sprite colors and a quiet preview platform at every theme. */
+html body .pet-character-panel .playground { height: 290px; background: radial-gradient(ellipse at 50% 90%, #d9bd8130, transparent 65%), var(--ui-base,#f4f2ee); border: 1px solid var(--ui-border,#dedbd5); }
+html body .playground .pg-sky, html body .playground .pg-flower { display: none; }
+html body .playground .pg-ground { height: 22px; background: linear-gradient(180deg, #ae8b4626, transparent); border-top: 1px solid #b89b6350; }
+html body .playground .pe-sprite { filter: none; }
+html body .pet-setting-row select { max-width: 110px; padding: 8px 12px; color: var(--ui-text); background: var(--ui-surface); border: 1px solid var(--ui-border); border-radius: 8px; font: inherit; }

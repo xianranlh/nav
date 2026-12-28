@@ -1,0 +1,100 @@
+/* A shared 2 × 2 planning surface for reminders and calendar occurrences. */
+.priority-home[hidden] { display: none; }
+html body .priority-home { margin: 0 0 20px; padding: 20px; color: var(--ui-text); }
+.priority-home-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.priority-home-head h2 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; margin: 0; font-size: 19px; font-weight: 650; }
+.priority-home-head p { margin: 6px 0 0; color: var(--ui-muted); font-size: 13px; }
+.priority-count { font-size: 12px; font-weight: 400; color: var(--ui-muted); }
+.priority-home-actions { display: flex; gap: 8px; flex-shrink: 0; }
+.priority-home-actions button { min-height: 36px; white-space: nowrap; }
+.priority-board { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; border: 1px solid var(--ui-border); background: var(--ui-border); border-radius: 12px; overflow: hidden; }
+.priority-quadrant { --quadrant-color: #b13a3f; background: var(--ui-surface); padding: 15px 16px 12px; min-width: 0; }
+.priority-quadrant[data-quadrant="q2"] { --quadrant-color: #2d618c; }
+.priority-quadrant[data-quadrant="q3"] { --quadrant-color: #9b6116; }
+.priority-quadrant[data-quadrant="q4"] { --quadrant-color: #657169; }
+html[data-theme="dark"] .priority-quadrant[data-quadrant="q1"], html[data-visual-theme="dark-minimal"] .priority-quadrant[data-quadrant="q1"] { --quadrant-color: #f4a0a5; }
+html[data-theme="dark"] .priority-quadrant[data-quadrant="q2"], html[data-visual-theme="dark-minimal"] .priority-quadrant[data-quadrant="q2"] { --quadrant-color: #95c0eb; }
+html[data-theme="dark"] .priority-quadrant[data-quadrant="q3"], html[data-visual-theme="dark-minimal"] .priority-quadrant[data-quadrant="q3"] { --quadrant-color: #e8bd7d; }
+html[data-theme="dark"] .priority-quadrant[data-quadrant="q4"], html[data-visual-theme="dark-minimal"] .priority-quadrant[data-quadrant="q4"] { --quadrant-color: #acc3b6; }
+.priority-quadrant-head { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 7px; }
+.priority-number { font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--quadrant-color); padding-top: 3px; }
+.priority-quadrant-head h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: 14px; font-weight: 650; color: var(--quadrant-color); }
+.priority-quadrant-head p { margin: 4px 0 0; font-size: 12px; color: var(--ui-muted); }
+.priority-q-count { font-size: 12px; color: var(--ui-muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+.priority-add-button { margin: -4px -5px 0 auto; flex-shrink: 0; width: 36px; height: 36px; border: 0; border-radius: 6px; background: transparent; color: var(--ui-muted); font: inherit; font-size: 22px; cursor: pointer; }
+.priority-add-button:hover { background: var(--ui-soft); color: var(--quadrant-color); }
+.priority-items { list-style: none; margin: 0; padding: 0; }
+.priority-item { display: flex; align-items: flex-start; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--ui-border); min-width: 0; }
+.priority-item:last-child { border-bottom: 0; }
+.priority-check { display: grid; place-items: center; flex: 0 0 30px; height: 30px; padding: 0; background: transparent; border: 0; border-radius: 6px; cursor: pointer; color: var(--quadrant-color); }
+.priority-check span { width: 18px; height: 18px; display: grid; place-items: center; border: 1.5px solid var(--ui-muted); border-radius: 50%; font-size: 12px; color: transparent; }
+.priority-check:hover span, .priority-check:focus-visible span { color: var(--quadrant-color); border-color: var(--quadrant-color); background: var(--ui-tint); }
+.priority-item-content { flex: 1; min-width: 0; }
+.priority-item-title { display: block; width: 100%; padding: 5px 0 3px; background: transparent; border: 0; border-radius: 3px; color: var(--ui-text); text-align: left; font: inherit; font-size: 14px; line-height: 1.5; cursor: pointer; overflow-wrap: anywhere; }
+.priority-item-title:hover { color: var(--ui-accent); text-decoration: underline; text-underline-offset: 3px; }
+.priority-item-meta { display: flex; gap: 4px 10px; flex-wrap: wrap; font-size: 11px; line-height: 1.6; color: var(--ui-muted); }
+.priority-item-meta .priority-overdue { color: var(--quadrant-color); font-weight: 600; }
+.priority-empty { margin: 0; padding: 20px 0 19px 28px; color: var(--ui-muted); font-size: 12px; line-height: 1.6; }
+.priority-more { border: 0; border-radius: 4px; background: transparent; color: var(--ui-accent); padding: 9px 0 2px 38px; font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.priority-more:hover { text-decoration: underline; }
+.priority-dialog { --dlg-max: 1120px; width: min(1120px, 94vw); }
+html body .priority-dialog > .dialog-form { width: 100%; max-height: 92dvh; }
+html body .priority-dialog .priority-body { display: flex; flex-direction: column; gap: 14px; padding: 20px; overflow-y: auto; }
+.priority-dialog .priority-board { flex-shrink: 0; }
+.priority-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+html body .priority-dialog .priority-source { display: flex; flex-direction: row; align-items: center; gap: 8px; font-size: 13px; color: var(--ui-muted); }
+.priority-toolbar > button { align-self: center; min-height: 40px; }
+.priority-source select { width: auto; }
+.priority-search { display: flex; flex: 1; min-width: 180px; position: relative; }
+html body .priority-search input { width: 100%; padding-right: 36px; }
+.priority-dialog input::placeholder { color: var(--ui-muted); opacity: 1; }
+.priority-search button { position: absolute; right: 4px; top: 4px; height: 32px; width: 32px; border: 0; border-radius: 6px; background: var(--ui-soft); color: var(--ui-muted); font-size: 20px; cursor: pointer; }
+.priority-search button[hidden] { display: none; }
+.priority-add-form { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; padding: 12px; border: 1px solid var(--ui-border); border-radius: 10px; background: var(--ui-soft); }
+.priority-add-form input { min-width: 0; }
+html body .priority-dialog :is(input, select), html body .priority-fields select { min-height: 40px; border: 1px solid var(--ui-border); border-radius: 8px; background: var(--ui-surface); color: var(--ui-text); font: inherit; font-size: 13px; padding: 8px 10px; min-width: 0; }
+html body .priority-dialog button { font-family: inherit; }
+html body .priority-dialog .priority-move { display: flex; flex-direction: row; align-items: center; gap: 8px; margin-top: 8px; color: var(--ui-muted); font-size: 11px; }
+html body .priority-move select { min-height: 32px; max-width: 100%; width: auto; font-size: 11px; padding: 4px 6px; background: var(--ui-soft); }
+.priority-status { margin: 0; color: var(--ui-muted); font-size: 12px; line-height: 1.6; }
+.priority-rules { font-size: 12px; color: var(--ui-muted); line-height: 1.7; }
+.priority-rules summary { cursor: pointer; padding: 6px 0; }
+.priority-rules p { margin: 6px 0; }
+.priority-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; border: 1px solid var(--ui-border); border-radius: 10px; padding: 12px; }
+.priority-fields legend { color: var(--ui-text); font-size: 13px; padding: 0 6px; }
+.priority-fields label { display: flex; flex-direction: column; gap: 6px; color: var(--ui-muted); font-size: 12px; min-width: 0; }
+.priority-fields select { width: 100%; }
+:is(.priority-home, .priority-dialog, .priority-fields) :is(button, select, input, summary):focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 3px; }
+@media (min-width: 901px) {
+  .priority-dialog .priority-board { height: clamp(360px, 56dvh, 580px); }
+  .priority-dialog .priority-quadrant { display: flex; flex-direction: column; min-height: 0; }
+  .priority-dialog .priority-quadrant-head { flex-shrink: 0; }
+  .priority-dialog .priority-items { overflow-y: auto; min-height: 0; scrollbar-width: thin; overscroll-behavior: contain; }
+  .priority-dialog .priority-item-content { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; }
+  .priority-dialog :is(.priority-item-title, .priority-item-meta) { grid-column: 1; }
+  html body .priority-dialog .priority-move { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; }
+  .priority-dialog .priority-move > span { display: none; }
+  html body .priority-dialog .priority-move select { min-height: 34px; font-size: 12px; padding: 6px; }
+}
+@media (max-width: 720px) {
+  html body .priority-home { padding: 14px; }
+  .priority-home-head { flex-wrap: wrap; gap: 12px; }
+  .priority-home-actions { width: 100%; }
+  html body .priority-dialog .priority-body { padding: 12px; }
+  .priority-toolbar { align-items: stretch; }
+  .priority-search { flex-basis: 100%; order: 1; }
+  .priority-toolbar > button { margin-left: auto; }
+  .priority-add-form { grid-template-columns: minmax(0, 1fr) auto; padding: 10px; }
+  .priority-add-form input { grid-column: 1 / -1; }
+  html body .priority-dialog :is(input, select), html body .priority-fields select { font-size: 16px; }
+  .priority-fields { grid-template-columns: 1fr; }
+  .priority-check { flex-basis: 36px; height: 36px; }
+  .priority-item-title { padding-top: 7px; }
+}
+@media (max-width: 560px) {
+  .priority-board { grid-template-columns: minmax(0, 1fr); }
+  .priority-quadrant { padding: 13px 12px 10px; }
+  .priority-empty { padding-block: 14px; }
+  .priority-home-head h2 { font-size: 18px; }
+  .priority-add-form select { width: 100%; }
+}

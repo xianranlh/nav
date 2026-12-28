@@ -14,8 +14,8 @@
   const LEGACY_KEY = "sakura-pet@1";
   const BUILTIN_SKIN = {
     kind: "builtin",
-    id: "astral-xiaoying",
-    url: "assets/pet/xiaoying-sheet.png",
+    id: "pom-pom-v2",
+    url: "assets/pet/pom-pom-v2.png",
     mediaFilename: null,
   };
 
@@ -24,15 +24,51 @@
   const validMode = (value) => value === "patrol" ? "patrol" : "guard";
   const validFrequency = (value) => ["quiet", "normal", "lively"].includes(value) ? value : "normal";
 
+  function bucketScale(scale) {
+    if (scale < 0.875) return "sm";
+    if (scale > 1.125) return "lg";
+    return "md";
+  }
+
+  function readScale(source, homeScale) {
+    const n = Number(source.scale);
+    if (Number.isFinite(n) && n > 0) return clamp(n, 0.5, 1.5);
+    return { sm: 0.75, md: 1, lg: 1.25 }[homeScale] || 1;
+  }
+
+  function readSpot(spot) {
+    if (!spot || (spot.place !== "floor" && spot.place !== "side" && spot.place !== "free")) return null;
+    if (spot.edge !== "left" && spot.edge !== "right") return null;
+    const at = Number(spot.at);
+    if (!Number.isFinite(at)) return null;
+    return { place: spot.place, edge: spot.edge, at: clamp(at, 0, 1), ...(spot.place === "free" ? { y: clamp(spot.y ?? 0.1, 0, 1) } : {}) };
+  }
+
+  function readPlacement(source) {
+    const out = {};
+    const wide = readSpot(source.placement?.wide);
+    const narrow = readSpot(source.placement?.narrow);
+    if (wide) out.wide = wide;
+    if (narrow) out.narrow = narrow;
+    return out;
+  }
+
   function defaults() {
     return {
       schemaVersion: 3,
-      name: "小樱",
+      displayMode: "pet",
+      followPointer: true,
+      name: "帕姆",
       skin: { ...BUILTIN_SKIN },
-      homeWidget: true,
+      homeWidget: false,
       activityMode: "guard",
       homeScale: "md",
+      scale: 1,
       anchor: { xRatio: 0.88, yRatio: 0.08 },
+      placement: {},
+      speech: true,
+      motion: true,
+      away: false,
       speechFrequency: "normal",
       showStatusBadge: true,
       quickActions: ["todo", "calendar", "knowledge", "settings"],
@@ -54,18 +90,29 @@
     const quickActions = Array.isArray(source.quickActions)
       ? [...new Set(source.quickActions.map(String).filter((item) => ["todo", "calendar", "ai", "knowledge", "recent-note", "settings"].includes(item)))].slice(0, 4)
       : base.quickActions;
+    const homeScale = validScale(source.homeScale);
+    const scale = readScale(source, homeScale);
+    const frequency = validFrequency(source.speechFrequency);
+    const speech = typeof source.speech === "boolean" ? source.speech : frequency !== "quiet";
     return {
       schemaVersion: 3,
-      name: String(source.name || (skin.kind === "custom" ? "我的宠物" : "小樱")).trim().slice(0, 12) || "小樱",
+      name: String((skin.kind === "builtin" && source.name === "小樱" ? "帕姆" : source.name) || (skin.kind === "custom" ? "我的宠物" : "帕姆")).trim().slice(0, 12) || "帕姆",
+      displayMode: source.displayMode === "mini" ? "mini" : "pet",
+      followPointer: source.followPointer !== false,
       skin,
-      homeWidget: source.homeWidget !== false,
+      homeWidget: source.homeWidget === undefined ? base.homeWidget : source.homeWidget !== false,
       activityMode: validMode(source.activityMode),
-      homeScale: validScale(source.homeScale),
+      homeScale: Number.isFinite(Number(source.scale)) && Number(source.scale) > 0 ? bucketScale(scale) : homeScale,
+      scale,
       anchor: {
         xRatio: clamp(source.anchor?.xRatio ?? base.anchor.xRatio, 0, 1),
         yRatio: clamp(source.anchor?.yRatio ?? base.anchor.yRatio, 0, 1),
       },
-      speechFrequency: validFrequency(source.speechFrequency),
+      placement: readPlacement(source),
+      speech,
+      motion: source.motion !== false,
+      away: source.away === true,
+      speechFrequency: speech ? (frequency === "quiet" ? "normal" : frequency) : "quiet",
       showStatusBadge: source.showStatusBadge !== false,
       quickActions: Array.isArray(source.quickActions) ? quickActions : base.quickActions,
       updatedAt: Number(source.updatedAt || 0),

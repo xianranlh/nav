@@ -85,12 +85,17 @@
     clearToken();
   }
 
-  /** 向 .xianran.de 签发 SSO cookie，本机反代据此跳过 Basic Auth */
+  let ssoHosts = [];
+
+  /** 向部署配置指定的域签发 SSO cookie。 */
   async function issueSso() {
     if (!getToken()) return false;
     try {
       const r = await fetch("/api/sso/issue");
-      return !!(r && r.ok);
+      if (!r.ok) return false;
+      const data = await r.json();
+      ssoHosts = Array.isArray(data.hosts) ? data.hosts.filter((h) => typeof h === "string") : [];
+      return true;
     } catch (_) {
       return false;
     }
@@ -102,7 +107,7 @@
       if (u.protocol !== "http:" && u.protocol !== "https:") return false;
       const h = u.hostname.toLowerCase();
       if (h === location.hostname.toLowerCase()) return false;
-      return h === "xianran.de" || h.endsWith(".xianran.de");
+      return ssoHosts.some((domain) => h === domain || h.endsWith("." + domain));
     } catch (_) {
       return false;
     }

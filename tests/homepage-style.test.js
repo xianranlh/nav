@@ -166,6 +166,10 @@ test("toolbar and search keep product hierarchy with accent focus rings", () => 
   assert.match(topbarFocus, /outline:\s*2px\s+solid\s+var\(--accent\)/);
   assert.ok(chipFocus, "shared focus-visible list should cover chips and icon buttons");
   assert.match(css, /\.search-box\s*\{[^}]*border:\s*1px\s+solid\s+rgba\(var\(--accent-rgb\)/);
+  const unified = fs.readFileSync("styles/unified.css", "utf8");
+  assert.match(unified, /html body \.app > \.search-box/);
+  assert.match(unified, /\.search-form button[\s\S]*background:\s*var\(--ui-tint\)/);
+  assert.doesNotMatch(unified, /:is\(\.btn-primary, \.login-btn, \.search-form button\)/);
   assert.match(css, /\.topbar-btn\s*\{[^}]*border-radius:\s*999px/);
 });
 
@@ -243,7 +247,7 @@ test("AI and music panels use shared SVG icon class and polished shells", () => 
   assert.match(index, /id="music-play"[\s\S]*?ui-ico/);
   assert.match(music, /ICO_PLAY/);
   assert.match(music, /ICO_PAUSE/);
-  assert.match(music, /innerHTML\s*=\s*playing \? ICO_PAUSE : ICO_PLAY/);
+  assert.match(music, /innerHTML\s*=\s*playing(?: \|\| Music\._resolving)? \? ICO_PAUSE : ICO_PLAY/);
   assert.match(music, /fetchLyrics/);
   assert.match(css, /\.music-fab\s*\{[^}]*position:\s*fixed/);
   assert.match(css, /--fab-inset:\s*22px/);
@@ -362,6 +366,21 @@ test("AI panel two-row head layout is structured and not a single wrapping toolb
   assert.match(css, /\.ai-input-row\s*\{[^}]*grid-template-columns:\s*auto\s+auto\s+minmax\(0,\s*1fr\)\s+auto/);
 });
 
+
+test("30-day completion dates are not stretched inside the chart", () => {
+  const ui = fs.readFileSync("js/ui/calendar.ui.js", "utf8");
+  const index = fs.readFileSync("index.html", "utf8");
+  const css = fs.readFileSync("styles.css", "utf8");
+  const chart = /<svg id="stats-chart"[^>]*>/.exec(index)?.[0] || "";
+
+  assert.match(chart, /preserveAspectRatio="none"/);
+  assert.match(index, /id="stats-chart-axis"/);
+  assert.match(ui, /日期不放进 SVG/);
+  assert.match(ui, /stats-chart-axis/);
+  assert.doesNotMatch(ui, /<text[\s>]/);
+  assert.match(css, /\.stats-chart-axis span\s*\{[^}]*font-size:\s*12px/);
+  assert.doesNotMatch(css, /#stats-chart text/);
+});
 
 test("data-tip Chinese hover tooltips exist for icon controls", () => {
   const index = fs.readFileSync("index.html", "utf8");

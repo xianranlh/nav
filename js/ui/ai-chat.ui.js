@@ -198,6 +198,21 @@ window.createAIChatUI = function (ctx, openAISettings) {
       panel.dispatchEvent(new Event("ai:opened"));
     }
     function close() { panel.hidden = true; fab.focus({ preventScroll: true }); }
+    // The companion uses the existing composer/provider/auth flow. Never overwrite a draft.
+    window.addEventListener("nav:ai:compose", (event) => {
+      const request = event.detail || {};
+      if (window.AIWorkspace) window.AIWorkspace.open("chat");
+      else open();
+      const text = String(request.text || "").trim();
+      if (!text) { request.accepted = true; return; }
+      if (abortCtrl || panel.dataset.sessionBusy === "true") { request.error = "AI 正在回复，请稍后再发。"; return; }
+      if (input.value.trim() || attachments.length) { request.error = "AI 输入框已有草稿，请先处理草稿。"; return; }
+      input.value = text;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      request.accepted = true;
+      send();
+    });
+
 
     function refreshPersonaOptions() {
       personaSel.innerHTML = AI.AIStore.data.personas.map((p) =>
@@ -1200,6 +1215,11 @@ window.createAIChatUI = function (ctx, openAISettings) {
       if (abortCtrl || panel.dataset.sessionBusy === "true") return;
       const text = input.value.trim();
       if (!text && !attachments.length) return;
+      if (/^\/pet$/i.test(text) && !attachments.length) {
+        window.dispatchEvent(new Event("nav:pet:toggle"));
+        input.value = ""; input.dispatchEvent(new Event("input", { bubbles: true }));
+        return;
+      }
       scrollToBottom(true); // 用户主动发送：强制回到底部并恢复跟随
       const councilCfg = AI.AIStore.data.council;
       const councilOn = !!councilCfg?.enabled && (councilCfg.members || []).length > 0;
@@ -1211,11 +1231,12 @@ window.createAIChatUI = function (ctx, openAISettings) {
         if (!provider) {
           tipEl.classList.add("err");
           tipEl.textContent = "请先在 AI 设置中添加供应商";
+          emitPetEvent("nav:ai:needs-input", { detail: "请先配置 AI 供应商" });
           setTimeout(() => { tipEl.classList.remove("err"); tipEl.textContent = ""; }, 3500);
           return;
         }
         model = AI.AIStore.data.currentModel || provider.defaultModel;
-        if (!model) { toast("请先选择模型"); return; }
+        if (!model) { toast("请先选择模型"); emitPetEvent("nav:ai:needs-input", { detail: "请先选择 AI 模型" }); return; }
       } else {
         // 茶话会模式预校验：每个成员都得有 provider+model，且 provider 还存在
         const stale = (councilCfg.members || []).filter((m) => {

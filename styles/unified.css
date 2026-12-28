@@ -63,9 +63,7 @@ html body .brand-mark { box-shadow: none; border-radius: 12px; }
 html body .brand-title { color: #dce7f5; letter-spacing: .16em; }
 html body .greet h1 { text-shadow: none; font-weight: 600; }
 html body #clock-time { font-variant-numeric: tabular-nums; letter-spacing: .02em; }
-html body .search-form { background: var(--ui-soft); border: 1px solid var(--ui-border); border-radius: 12px; }
-html body .search-form:focus-within { border-color: var(--ui-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-accent) 12%, transparent); }
-html body :is(.btn-primary, .login-btn, .search-form button) {
+html body :is(.btn-primary, .login-btn) {
   color: #fff;
   background: var(--ui-action);
   border: 1px solid var(--ui-action);
@@ -73,7 +71,7 @@ html body :is(.btn-primary, .login-btn, .search-form button) {
   box-shadow: none;
   transition: background-color 160ms var(--ui-ease), transform 160ms var(--ui-ease);
 }
-html body :is(.btn-primary, .login-btn, .search-form button):hover { background: var(--ui-action-hover); box-shadow: none; }
+html body :is(.btn-primary, .login-btn):hover { background: var(--ui-action-hover); box-shadow: none; }
 html body :is(.btn-secondary, .topbar-btn, .mini-btn, .gv-btn, .chip, .group-actions button) {
   color: var(--ui-text);
   background: var(--ui-surface);
@@ -88,9 +86,82 @@ html body :is(.btn-secondary, .topbar-btn, .mini-btn, .gv-btn, .chip, .group-act
   border-color: color-mix(in srgb, var(--ui-accent) 35%, var(--ui-border));
 }
 html body .topbar-btn .topbar-ico { color: var(--ui-muted); }
-html body .engine-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; padding-block: 2px 6px; }
-html body .engine-tabs button { flex: 0 0 auto; white-space: nowrap; border-radius: 7px; }
-html body .engine-tabs button.active { color: var(--ui-accent); background: var(--ui-tint); box-shadow: none; }
+html body .app > .search-box {
+  gap: 0;
+  padding: 0;
+  overflow: visible;
+  background: var(--glass-bg);
+  border: 1px solid var(--ui-border);
+  border-radius: 16px;
+  box-shadow: var(--ui-shadow);
+}
+html body .app > .search-box:focus-within {
+  border-color: var(--ui-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-accent) 14%, transparent);
+}
+html body .engine-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 2px;
+  margin: 0;
+  padding: 8px 10px 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+html body .engine-tabs button {
+  flex: 0 0 auto;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--ui-muted);
+  padding: 6px 10px;
+  border-radius: 8px;
+  box-shadow: none;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+html body .engine-tabs button:hover { color: var(--ui-text); background: var(--ui-tint); }
+html body .engine-tabs button.active { color: var(--ui-accent); background: var(--ui-tint); box-shadow: none; font-weight: 650; }
+html body .search-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  margin: 0;
+  padding: 4px 8px 8px 14px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+html body .app .search-form:focus-within { background: transparent; border-color: transparent; box-shadow: none; }
+html body .search-form button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  margin: 0;
+  padding: 0;
+  color: var(--ui-accent);
+  background: var(--ui-tint);
+  border: 1px solid color-mix(in srgb, var(--ui-accent) 28%, var(--ui-border));
+  border-radius: 10px;
+  box-shadow: none;
+  transform: none;
+}
+html body .search-form button:hover,
+html body .search-form button:active {
+  color: #fff;
+  background: var(--ui-action);
+  border-color: var(--ui-action);
+  box-shadow: none;
+  transform: none;
+}
+html body .search-form button .astral-icon { width: 18px; height: 18px; }
 html body :is(.engine-tab.active, .engine-tab.is-active, .group-tab.is-active, .gv-btn.is-active) {
   color: var(--ui-accent);
   background: var(--ui-tint);
@@ -282,7 +353,7 @@ html body #home-pet-wheel .hp-panel-head button { padding: 0; font-size: 20px; f
 html body #home-pet-shell .hp-quick button { font: 20px/1 sans-serif; }
 html body .pet-quick-grid input:disabled { opacity: 0; }
 
-html[data-visual-theme] body .search-form button { box-shadow: none !important; }
+html[data-visual-theme] body .search-form button { box-shadow: none; }
 html body #home-pet-wheel, html body #home-pet-restore { box-sizing: border-box; }
 
 /* Quiet, shared form controls; native semantics and keyboard navigation remain intact. */

@@ -7,6 +7,7 @@
  *    done, doneAt,
  *    dueDate (YYYY-MM-DD), dueTime (HH:mm), remindAt (ms),
  *    priority (0|1|2|3 = 无|低|中|高),
+ *    important, urgent (boolean|null; null = 自动判断四象限),
  *    flagged, tags[], url,
  *    parentId, subOrder,
  *    order, syncToCal, calTaskId,
@@ -113,6 +114,8 @@
       // item 字段补齐
       for (const it of this.data.items) {
         if (typeof it.priority !== "number") it.priority = 0;
+        if (typeof it.important !== "boolean") it.important = null;
+        if (typeof it.urgent !== "boolean") it.urgent = null;
         if (typeof it.flagged !== "boolean") it.flagged = false;
         if (!Array.isArray(it.tags)) it.tags = [];
         if (!it.dueTime) it.dueTime = "";
@@ -128,6 +131,7 @@
 
     save() {
       try { localStorage.setItem(KEY, JSON.stringify(this.data)); } catch (_) {}
+      if (typeof CustomEvent === "function") window.dispatchEvent?.(new CustomEvent("nav:tasks-changed"));
     },
 
     // -------- Lists --------
@@ -159,7 +163,7 @@
     },
 
     // -------- Items --------
-    addItem({ text, listId, dueDate = "", dueTime = "", priority = 0, syncToCal = false }) {
+    addItem({ text, listId, dueDate = "", dueTime = "", priority = 0, syncToCal = false, important = null, urgent = null, flagged = false }) {
       const item = {
         id: uid("todo"),
         listId: listId || this._resolveAddListId(),
@@ -170,7 +174,9 @@
         dueDate, dueTime,
         remindAt: 0,
         priority,
-        flagged: false,
+        important: typeof important === "boolean" ? important : null,
+        urgent: typeof urgent === "boolean" ? urgent : null,
+        flagged: !!flagged,
         tags: [],
         url: "",
         parentId: null,
@@ -190,7 +196,7 @@
     /** 智能列表上 + 时不知道 listId，落到上一次访问的"真实"列表或第一个用户列表 */
     _resolveAddListId() {
       const a = this.data.activeListId || "";
-      if (a && !a.startsWith("smart-")) return a;
+      if (this.data.lists.some((list) => list.id === a)) return a;
       return this.data.lists[0]?.id || "list-default";
     },
 
@@ -439,6 +445,10 @@
         task.color = this._priorityColor(item) || task.color;
         task.done = !!item.done;
       }
+      task.important = typeof item.important === "boolean" ? item.important : null;
+      task.urgent = typeof item.urgent === "boolean" ? item.urgent : null;
+      task.priority = item.priority;
+      task.flagged = item.flagged;
       try { Cal.save && Cal.save(); } catch (_) {}
     },
 

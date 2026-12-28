@@ -232,7 +232,7 @@
           <div class="rem-d-toggles">
             <label class="rem-d-toggle">
               <input type="checkbox" id="rem-d-flag" ${it.flagged ? "checked" : ""} />
-              <span>🚩 标记为重要</span>
+              <span>🚩 添加标记</span>
             </label>
             <label class="rem-d-toggle">
               <input type="checkbox" id="rem-d-sync" ${it.syncToCal ? "checked" : ""} />
@@ -240,6 +240,24 @@
             </label>
           </div>
         </section>
+
+        <fieldset class="priority-fields">
+          <legend>四象限分类</legend>
+          <label>重要程度
+            <select id="rem-d-important">
+              <option value="auto">自动（按标记 / 优先级）</option>
+              <option value="true">重要</option>
+              <option value="false">不重要</option>
+            </select>
+          </label>
+          <label>紧急程度
+            <select id="rem-d-urgent">
+              <option value="auto">自动（今天及逾期为紧急）</option>
+              <option value="true">紧急</option>
+              <option value="false">不紧急</option>
+            </select>
+          </label>
+        </fieldset>
 
         <section class="rem-d-card">
           <h4 class="rem-d-card-title">🔗 链接与标签</h4>
@@ -263,6 +281,8 @@
         </section>
       `;
       // priority button click（事件委托）
+      $("#rem-d-important").value = PriorityMatrix.choiceValue(it.important);
+      $("#rem-d-urgent").value = PriorityMatrix.choiceValue(it.urgent);
       detailBody.querySelectorAll(".rem-p").forEach((b) => b.addEventListener("click", () => {
         const p = +b.dataset.p;
         detailBody.querySelectorAll(".rem-p").forEach((x) => x.classList.toggle("is-on", +x.dataset.p === p));
@@ -291,6 +311,8 @@
         dueDate: $("#rem-d-date")?.value || "",
         dueTime: $("#rem-d-time")?.value || "",
         flagged: $("#rem-d-flag")?.checked || false,
+        important: PriorityMatrix.parseChoice($("#rem-d-important")?.value),
+        urgent: PriorityMatrix.parseChoice($("#rem-d-urgent")?.value),
         syncToCal: $("#rem-d-sync")?.checked || false,
         url: $("#rem-d-url")?.value.trim() || "",
         listId: $("#rem-d-listid")?.value || undefined,
@@ -302,7 +324,7 @@
       renderSidebar();
     }
 
-    function escapeAttr(s) { return String(s || "").replace(/"/g, "&quot;").replace(/&/g, "&amp;"); }
+    function escapeAttr(s) { return escapeHtml(String(s || "")); }
 
     // -------- 列表编辑弹窗 --------
     function openListEditor(listId) {
@@ -364,6 +386,7 @@
         Todo.setActiveList(tile.dataset.listId);
         Todo.data.activeFilter = ""; // 切列表时清搜索
         searchInput.value = "";
+        window.NavSearch?.sync(searchInput);
         closeDetail();
         render();
       }
@@ -554,6 +577,6 @@ priority: 0=无 1=低 2=中 3=高。items 6-12 条。只输出 JSON 对象本身
     // 启动时刷新 badge（即使 dialog 没打开）
     if (window.Todo) { Todo.load(); Todo.__loaded = true; syncBadge(); }
 
-    return { open, syncBadge, render };
+    return { open, openDetail, syncBadge, render };
   };
 })();

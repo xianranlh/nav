@@ -62,6 +62,7 @@ html[data-visual-theme="paper"] .btn-primary {
   border-radius: 6px;
   box-shadow: 1px 1px 0 rgba(176, 124, 79, 0.15);
 }
+html[data-visual-theme="paper"] body .app > .search-box,
 html[data-visual-theme="paper"] .search-form {
   border-radius: 8px;
 }

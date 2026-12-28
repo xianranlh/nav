@@ -19,7 +19,7 @@
       webdav: { url: "", user: "", pass: "", path: "sakura-nav.json" },
       gist: { token: "", gistId: "", fileName: "sakura-nav.json" },
       includeAiKeys: false,
-      /** 仅影响本地「备份 JSON」是否附带 sakura_nav_auth_cred_v1（云端上传/拉取不含） */
+      /** 兼容旧设置；云端同步始终不携带登录凭据。 */
       includeAuthCred: false,
       auto: false,         // 自动上传（每次重要变更延迟 30s）
       lastPushed: 0,
@@ -59,11 +59,13 @@
       data.ai = JSON.parse(JSON.stringify(data.ai));
       data.ai.providers = (data.ai.providers || []).map((p) => ({ ...p, apiKey: "" }));
     }
-    // 本地/服务端 bundle 默认带 authCred（让账号哈希跨设备一致）；仅在 WebDAV/Gist 等云端上传时按开关决定
+    // 云端文件不需要携带访问同步服务自身的凭据。
+    if (forCloud === true && data.sync) {
+      if (data.sync.webdav) data.sync.webdav = { ...data.sync.webdav, user: "", pass: "" };
+      if (data.sync.gist) data.sync.gist = { ...data.sync.gist, token: "" };
+    }
+    // 本地/服务端 bundle 保留迁移凭据；云端同步始终排除登录凭据。
     if (forCloud !== true) {
-      const raw = localStorage.getItem("sakura_nav_auth_cred_v1");
-      data.authCred = raw ? JSON.parse(raw) : null;
-    } else if (Sync.data.includeAuthCred) {
       const raw = localStorage.getItem("sakura_nav_auth_cred_v1");
       data.authCred = raw ? JSON.parse(raw) : null;
     }
@@ -127,7 +129,20 @@
       set(petKey, data.pet);
       if (petKey === "sakura_pet_v3") localStorage.removeItem("sakura_pet_v2");
     }
-    if ("sync" in data) set("sakura_nav_sync_v1", data.sync);
+    if ("sync" in data) {
+      const incoming = data.sync && JSON.parse(JSON.stringify(data.sync));
+      const local = JSON.parse(localStorage.getItem("sakura_nav_sync_v1") || "null");
+      // 同一后端拉回的脱敏配置沿用本机凭据；新设备自行填写。
+      if (incoming?.webdav && local?.webdav && incoming.webdav.url === local.webdav.url) {
+        for (const key of ["user", "pass"]) {
+          if (!incoming.webdav[key]) incoming.webdav[key] = local.webdav[key] || "";
+        }
+      }
+      if (incoming?.gist && local?.gist && incoming.gist.gistId === local.gist.gistId && !incoming.gist.token) {
+        incoming.gist.token = local.gist.token || "";
+      }
+      set("sakura_nav_sync_v1", incoming);
+    }
     if ("todos" in data) set("sakura_nav_todos_v2", data.todos);
     if ("todosV1" in data) set("sakura_nav_todos_v1", data.todosV1);
     if ("authCred" in data && data.authCred != null) {

@@ -8,10 +8,47 @@ build/
 Thumbs.db
 *.swp
 *.swo
-.env
-.dockerignore
+.env*
+!.env.example
 # Docker 本地数据目录（SQLite + 媒体）
 data/
 
 # Git worktrees (local)
 .worktrees/
+
+# 本地凭据、数据库、备份和笔记
+*.secret
+*.pem
+*.key
+*.p12
+*.pfx
+*.db
+*.db-*
+*.db.*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.sqlite3.*
+*.bak
+*.orig
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+obsidian-vaults/
+backups/
+.npmrc
+.pypirc
+
+# 本机开发工具记录（已跟踪的旧文件还需在公开副本中排除）
+.qwen/
+.superpowers/
+.codex/
+.claude/
+.history/
+/desktop/config.local.json
+/scripts/local-site-hosts.json
+_sync_test.txt
+
+/scripts/obs-sync.local.json

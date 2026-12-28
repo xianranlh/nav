@@ -217,6 +217,7 @@ body.night .pet-bg {
 .pet-setting-row small { display: block; }
 .pet-setting-row strong { font-size: 12px; }
 .pet-setting-row small { margin-top: 3px; color: rgba(234, 245, 255, .52); font-size: 9px; line-height: 1.35; }
+.pet-setting-row input[type="range"] { flex: 0 1 180px; width: min(180px, 42vw); accent-color: var(--ui-accent, #8da4c0); }
 .pet-setting-row select {
   flex: 0 0 auto;
   min-width: 82px;

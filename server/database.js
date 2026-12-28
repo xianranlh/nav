@@ -5,7 +5,7 @@
  */
 import fs from "fs";
 import path from "path";
-import { randomBytes } from "crypto";
+import { createHash, randomBytes } from "crypto";
 import Database from "better-sqlite3";
 
 const LEGACY_JSON = "sakura-state.json";
@@ -15,7 +15,7 @@ let currentDbPath = "";
 let currentDataDir = "";
 let knowledgeFtsAvailable = false;
 
-export function openDatabase(dataDir) {
+export function openDatabase(dataDir, initialAdmin = {}) {
   // 一次性兼容迁移：v1.18 前数据目录叫 sakura-nav，重命名后改为 xianran-nav。
   // 如果新目录还不存在但同级的 sakura-nav 存在，把它整个 rename 过来，用户数据零丢失。
   try {
@@ -108,6 +108,22 @@ export function openDatabase(dataDir) {
       updated_at INTEGER NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS music_lyrics (
+      user_id INTEGER NOT NULL,
+      track_key TEXT NOT NULL,
+      channel_id TEXT NOT NULL,
+      payload TEXT NOT NULL,
+      PRIMARY KEY (user_id, track_key, channel_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS music_playback_matches (
+      user_id INTEGER NOT NULL,
+      track_key TEXT NOT NULL,
+      payload TEXT NOT NULL,
+      expires_at INTEGER NOT NULL,
+      PRIMARY KEY (user_id, track_key)
+    );
+
     -- ===== Obsidian 派生索引（可从 Vault 重建，不进入业务 bundle） =====
     CREATE TABLE IF NOT EXISTS obsidian_notes (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -173,54 +189,64 @@ export function openDatabase(dataDir) {
     try { db.exec(`ALTER TABLE ${t} ADD COLUMN user_id INTEGER NOT NULL DEFAULT 1;`); } catch (_) {}
   }
 
-  migrateFromLegacyJson(dataDir);
-  migrateAiSettingsFromBundle();
-  migrateToMultiUser();
+  try {
+    migrateFromLegacyJson(dataDir);
+    migrateAiSettingsFromBundle();
+    migrateToMultiUser(initialAdmin);
+  } catch (error) {
+    closeDatabase();
+    throw error;
+  }
   return db;
 }
 
-/** 未自定义凭据时的默认账号哈希（与前端 auth.js LEGACY_DEFAULT_HASH 一致）：SHA-256("xianran::lh116688257") */
-const LEGACY_DEFAULT_HASH = "0ae8f34aa71b498f71b88924734ef40fcfa1c2e76c72ecede5c2b56de4244ed1";
-
-/** 多账号迁移（幂等）：users 为空时执行
- *  1. 迁移前把 sakura.db 备份为 sakura.db.bak-multiuser
- *  2. 用户 #1 = 旧 bundle 的 authCred.h（无则内置默认哈希），username 先占位 "xianran"，is_admin=1
- *  3. 旧 app_data(id=1) → user_data(user_id=1)；旧 ai_settings(id=1) → user_ai_settings(user_id=1)
- *  4. media_files/gallery_files 旧行已通过 DEFAULT 1 归属用户 #1 */
-function migrateToMultiUser() {
+/** 空库从环境变量初始化管理员；旧库沿用已经存入数据库的账号。 */
+function migrateToMultiUser(initialAdmin) {
   const has = db.prepare("SELECT COUNT(*) AS c FROM users").get();
   if (has && has.c > 0) return;
-
-  try {
-    db.exec("PRAGMA wal_checkpoint(TRUNCATE);");
-    fs.copyFileSync(currentDbPath, currentDbPath + ".bak-multiuser");
-    console.log("[xianran-data] 多账号迁移：已备份数据库 →", currentDbPath + ".bak-multiuser");
-  } catch (e) {
-    console.warn("[xianran-data] 多账号迁移备份失败（继续迁移）：", e?.message || e);
-  }
 
   const legacyRow = db.prepare("SELECT payload FROM app_data WHERE id = 1").get();
   let legacyBundle = null;
   try { legacyBundle = legacyRow ? JSON.parse(legacyRow.payload) : null; } catch (_) {}
-  const credHash =
-    (legacyBundle && legacyBundle.authCred && /^[0-9a-f]{64}$/.test(String(legacyBundle.authCred.h || "").toLowerCase())
-      ? String(legacyBundle.authCred.h).toLowerCase()
-      : LEGACY_DEFAULT_HASH);
+  const legacyHash = String(legacyBundle?.authCred?.h || "").toLowerCase();
+  const username = String(initialAdmin.initialAdminUsername ?? process.env.INITIAL_ADMIN_USERNAME ?? "admin").trim();
+  let credHash;
+  if (/^[0-9a-f]{64}$/.test(legacyHash)) {
+    credHash = legacyHash;
+  } else {
+    const password = initialAdmin.initialAdminPassword ?? process.env.INITIAL_ADMIN_PASSWORD ?? "";
+    if (!username || username.length > 64 || typeof password !== "string" || password.length < 12) {
+      throw new Error("空库需要设置 INITIAL_ADMIN_USERNAME 和至少 12 位的 INITIAL_ADMIN_PASSWORD；已有数据库账号不受影响。");
+    }
+    credHash = createHash("sha256").update(`${username}::${password}`).digest("hex");
+  }
 
-  const now = Date.now();
-  db.prepare(
-    "INSERT INTO users (id, username, cred_hash, is_admin, created_at) VALUES (1, 'xianran', ?, 1, ?)"
-  ).run(credHash, now);
   if (legacyRow) {
-    db.prepare("INSERT OR REPLACE INTO user_data (user_id, payload, updated_at) VALUES (1, ?, ?)")
-      .run(legacyRow.payload, now);
+    try {
+      db.exec("PRAGMA wal_checkpoint(TRUNCATE);");
+      fs.copyFileSync(currentDbPath, currentDbPath + ".bak-multiuser");
+      console.log("[xianran-data] 多账号迁移：数据库已备份");
+    } catch (error) {
+      console.warn("[xianran-data] 多账号迁移备份失败：", error?.message || error);
+      throw error;
+    }
   }
-  const legacyAi = db.prepare("SELECT payload FROM ai_settings WHERE id = 1").get();
-  if (legacyAi) {
-    db.prepare("INSERT OR REPLACE INTO user_ai_settings (user_id, payload, updated_at) VALUES (1, ?, ?)")
-      .run(legacyAi.payload, now);
-  }
-  console.log("[xianran-data] 多账号迁移完成：旧数据已归属用户 #1（admin，凭据 " + (credHash === LEGACY_DEFAULT_HASH ? "内置默认" : "沿用旧账号") + "）");
+
+  db.transaction(() => {
+    const now = Date.now();
+    db.prepare("INSERT INTO users (id, username, cred_hash, is_admin, created_at) VALUES (1, ?, ?, 1, ?)")
+      .run(username || "admin", credHash, now);
+    if (legacyRow) {
+      db.prepare("INSERT OR REPLACE INTO user_data (user_id, payload, updated_at) VALUES (1, ?, ?)")
+        .run(legacyRow.payload, now);
+    }
+    const legacyAi = db.prepare("SELECT payload FROM ai_settings WHERE id = 1").get();
+    if (legacyAi) {
+      db.prepare("INSERT OR REPLACE INTO user_ai_settings (user_id, payload, updated_at) VALUES (1, ?, ?)")
+        .run(legacyAi.payload, now);
+    }
+  })();
+  console.log("[xianran-data] 管理员已初始化；凭据仅保存在私有数据目录。");
 }
 
 // 首次启用独立 ai_settings 表时，把旧 bundle.payload.ai 迁移过来（读旧单例 app_data 表）
@@ -280,6 +306,37 @@ export function setBundle(userId, obj) {
   ).run(userId, raw, now);
 }
 
+/** Successful lyric versions survive reloads and restarts independently of bundle sync. */
+export const MusicLyricsStore = {
+  get(userId, trackKey, channelId) {
+    const row = db.prepare("SELECT payload FROM music_lyrics WHERE user_id = ? AND track_key = ? AND channel_id = ?")
+      .get(userId, trackKey, channelId);
+    return row ? JSON.parse(row.payload) : null;
+  },
+  set(userId, trackKey, channelId, version) {
+    if (!version?.lrc?.trim()) return;
+    db.prepare("INSERT OR REPLACE INTO music_lyrics (user_id, track_key, channel_id, payload) VALUES (?, ?, ?, ?)")
+      .run(userId, trackKey, channelId, JSON.stringify(version));
+  },
+};
+
+/** Keep validated catalog matches, while expiring playback URLs separately. */
+export const MusicPlaybackMatchStore = {
+  get(userId, trackKey) {
+    const row = db.prepare("SELECT payload FROM music_playback_matches WHERE user_id = ? AND track_key = ? AND expires_at > ?")
+      .get(userId, trackKey, Date.now());
+    return row ? JSON.parse(row.payload) : null;
+  },
+  set(userId, trackKey, match) {
+    if (!match?.id || !match?.platform) return;
+    db.prepare("INSERT OR REPLACE INTO music_playback_matches (user_id, track_key, payload, expires_at) VALUES (?, ?, ?, ?)")
+      .run(userId, trackKey, JSON.stringify(match), Date.now() + 7 * 86400000);
+  },
+  delete(userId, trackKey) {
+    db.prepare("DELETE FROM music_playback_matches WHERE user_id = ? AND track_key = ?").run(userId, trackKey);
+  },
+};
+
 // ---------------------------------------------------------------------------
 // 用户与会话（多账号隔离）
 // ---------------------------------------------------------------------------
@@ -333,6 +390,8 @@ export function deleteUser(id) {
   db.prepare("DELETE FROM sessions WHERE user_id = ?").run(id);
   db.prepare("DELETE FROM user_data WHERE user_id = ?").run(id);
   db.prepare("DELETE FROM user_ai_settings WHERE user_id = ?").run(id);
+  db.prepare("DELETE FROM music_lyrics WHERE user_id = ?").run(id);
+  db.prepare("DELETE FROM music_playback_matches WHERE user_id = ?").run(id);
   db.prepare("DELETE FROM media_files WHERE user_id = ?").run(id);
   db.prepare("DELETE FROM gallery_files WHERE user_id = ?").run(id);
   try { db.prepare("DELETE FROM obsidian_notes_fts WHERE user_id = ?").run(id); } catch (_) {}

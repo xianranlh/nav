@@ -2904,6 +2904,11 @@ body.pre-auth #weather-card { display: none !important; }
   color: #6366f1;
   border-color: rgba(124,131,250,0.30);
 }
+.cal-cell-fest.kind-cn-workday {
+  background: rgba(180, 90, 20, 0.14);
+  color: #9a3412;
+  border-color: rgba(180, 90, 20, 0.38);
+}
 [data-theme="dark"] .cal-cell-fest.kind-cn-traditional { background: rgba(255,107,138,0.18); color: #ffb3c6; }
 [data-theme="dark"] .cal-cell-fest.kind-cn { background: rgba(14,165,233,0.18); color: #93cefb; }
 [data-theme="dark"] .cal-cell-fest.kind-west { background: rgba(124,131,250,0.20); color: #c7caff; }
@@ -2922,6 +2927,30 @@ body.pre-auth #weather-card { display: none !important; }
   border-color: rgba(255,107,138,0.30);
 }
 [data-theme="dark"] .cal-cell.has-holiday .day-num { color: #ffb3c6; }
+
+/* 调休上班：周末补班，日期不再用周六/周日的休息色 */
+.cal-cell.has-workday {
+  background: rgba(180, 90, 20, 0.07);
+  border-color: rgba(180, 90, 20, 0.28);
+}
+.cal-cell.has-workday .day-num,
+.cal-cell.has-workday .day-num.sat,
+.cal-cell.has-workday .day-num.sun {
+  color: #9a3412;
+  font-weight: 600;
+}
+[data-theme="dark"] .cal-cell-fest.kind-cn-workday {
+  background: rgba(251, 191, 36, 0.16);
+  color: #fcd34d;
+  border-color: rgba(251, 191, 36, 0.35);
+}
+[data-theme="dark"] .cal-cell.has-workday {
+  background: rgba(251, 191, 36, 0.08);
+  border-color: rgba(251, 191, 36, 0.28);
+}
+[data-theme="dark"] .cal-cell.has-workday .day-num,
+[data-theme="dark"] .cal-cell.has-workday .day-num.sat,
+[data-theme="dark"] .cal-cell.has-workday .day-num.sun { color: #fcd34d; }
 
 /* 右栏当天节日横条 */
 .cal-day-fests {
@@ -2963,10 +2992,16 @@ body.pre-auth #weather-card { display: none !important; }
   color: #6366f1;
   border-color: rgba(124,131,250,0.28);
 }
+.cal-day-fest.kind-cn-workday {
+  background: rgba(180, 90, 20, 0.14);
+  color: #9a3412;
+  border-color: rgba(180, 90, 20, 0.35);
+}
 [data-theme="dark"] .cal-day-fests { background: linear-gradient(135deg, rgba(255,107,138,0.10), rgba(124,131,250,0.10)); }
 [data-theme="dark"] .cal-day-fest.kind-cn-traditional { background: rgba(255,107,138,0.20); color: #ffb3c6; }
 [data-theme="dark"] .cal-day-fest.kind-cn { background: rgba(14,165,233,0.22); color: #93cefb; }
 [data-theme="dark"] .cal-day-fest.kind-west { background: rgba(124,131,250,0.24); color: #c7caff; }
+[data-theme="dark"] .cal-day-fest.kind-cn-workday { background: rgba(251, 191, 36, 0.18); color: #fcd34d; }
 
 /* 小屏窄 cell：节日 badge 字号更小，避免溢出 */
 @media (max-width: 900px) {
@@ -3044,7 +3079,76 @@ body.pre-auth #weather-card { display: none !important; }
   margin-right: 5px;
   opacity: 0.45;
 }
+.cal-holiday-countdown {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.cal-holiday-countdown[hidden] { display: none; }
+.calendar-panel .cal-holiday-countdown { margin: 0 16px 2px; flex-shrink: 0; }
+.upcoming-card .cal-holiday-countdown { margin: 0 0 10px; }
+.cal-holiday-next {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-soft);
+}
+.cal-holiday-next strong {
+  color: var(--text, inherit);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.cal-holiday-next-range {
+  margin-left: 6px;
+  color: var(--text-faint);
+  font-size: 12px;
+}
+.cal-holiday-all {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cal-holiday-chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  max-width: 100%;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 107, 138, 0.28);
+  background: rgba(255, 107, 138, 0.08);
+  color: #9d3458;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.cal-holiday-chip .days {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.cal-holiday-chip.is-next {
+  background: #476b96;
+  border-color: transparent;
+  color: #fff;
+}
+.cal-holiday-chip:hover { filter: brightness(1.05); }
+.cal-holiday-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+[data-theme="dark"] .cal-holiday-chip {
+  background: rgba(255, 107, 138, 0.16);
+  color: #ffb3c6;
+}
+[data-theme="dark"] .cal-holiday-chip.is-next {
+  background: #476b96;
+  color: #fff;
+}
 @media (max-width: 560px) {
+  .calendar-panel .cal-holiday-countdown { margin: 0 10px 2px; }
   .cal-count-bar { margin: 6px 10px 10px; gap: 6px; }
   .cal-count-item { padding: 6px 10px; }
   .cal-count-value { font-size: 14px; }
@@ -3134,14 +3238,39 @@ body.pre-auth #weather-card { display: none !important; }
 .stats-chart-title { font-size: 13px; opacity: 0.8; }
 #stats-chart {
   width: 100%;
-  height: 160px;
+  height: 148px;
   background: rgba(255, 255, 255, 0.4);
-  border-radius: 10px;
+  border-radius: 10px 10px 0 0;
+  border-bottom: 1px solid rgba(71, 107, 150, 0.22);
 }
-[data-theme="dark"] #stats-chart { background: rgba(255, 255, 255, 0.05); }
+[data-theme="dark"] #stats-chart {
+  background: rgba(255, 255, 255, 0.05);
+  border-bottom-color: rgba(255, 255, 255, 0.12);
+}
 #stats-chart .bar-total { fill: rgba(71, 107, 150, 0.22); }
 #stats-chart .bar-done { fill: var(--accent); }
-#stats-chart text { fill: currentColor; opacity: 0.65; font-size: 9px; }
+.stats-chart-axis {
+  position: relative;
+  height: 22px;
+}
+.stats-chart-axis span {
+  position: absolute;
+  top: 4px;
+  font-size: 12px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  color: var(--text-soft);
+  white-space: nowrap;
+}
+.stats-chart-axis .is-mid { transform: translateX(-50%); }
+.stats-chart-axis .is-end { transform: translateX(-100%); }
+.stats-chart-axis .is-sun { color: #e04e75; }
+.stats-chart-axis .is-sat { color: #3b7fc9; }
+.stats-chart-axis .is-today {
+  color: var(--accent);
+  font-weight: 700;
+}
 
 /* ===================== 语音按钮 ===================== */
 .voice-btn {

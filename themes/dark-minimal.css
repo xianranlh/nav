@@ -54,11 +54,15 @@ html[data-visual-theme="dark-minimal"] .chip:hover {
   border-color: var(--accent);
 }
 html[data-visual-theme="dark-minimal"] .login-btn,
-html[data-visual-theme="dark-minimal"] .btn-primary,
-html[data-visual-theme="dark-minimal"] .search-form button {
+html[data-visual-theme="dark-minimal"] .btn-primary {
   border-radius: 8px;
   box-shadow: none;
   background: var(--accent);
+}
+html[data-visual-theme="dark-minimal"] .search-box,
+html[data-visual-theme="dark-minimal"] .search-form button {
+  border-radius: 8px;
+  box-shadow: none;
 }
 html[data-visual-theme="dark-minimal"] .gv-btn.is-active {
   border-radius: 6px;

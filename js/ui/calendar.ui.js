@@ -34,6 +34,7 @@
       renderMonth();
       renderDay();
       renderCountBar();
+      renderHolidayCountdown();
       renderUpcoming();
       updateBadge();
       startTicker();
@@ -46,6 +47,7 @@
       renderMonth();
       renderDay();
       renderCountBar();
+      renderHolidayCountdown();
     }
     function close() { panel.hidden = true; }
 
@@ -71,6 +73,78 @@
       if (streakSub) {
         streakSub.textContent = (s.streak ?? 0) > 0 ? "保持中" : "从今天开始";
       }
+    }
+
+    function holidayRangeText(item) {
+      const start = `${item.start.getMonth() + 1}月${item.start.getDate()}日`;
+      if (item.length <= 1) return start;
+      const end = item.start.getMonth() === item.end.getMonth()
+        ? `${item.end.getDate()}日`
+        : `${item.end.getMonth() + 1}月${item.end.getDate()}日`;
+      return `${start}–${end}`;
+    }
+
+    function holidayDaysLeft(item) {
+      return item.length + item.daysUntil;
+    }
+
+    function holidayWaitText(item) {
+      if (item.ongoing) return `放假中，还剩 ${holidayDaysLeft(item)} 天`;
+      if (item.daysUntil === 0) return "就是今天";
+      return `还有 ${item.daysUntil} 天`;
+    }
+
+    function renderHolidayCountdown() {
+      const boxes = ["#cal-holiday-countdown", "#home-holiday-countdown"].map((sel) => $(sel)).filter(Boolean);
+      if (!boxes.length) return;
+      if (!window.CalFestivals?.upcomingStatutory) {
+        boxes.forEach((box) => { box.hidden = true; box.innerHTML = ""; });
+        return;
+      }
+      const today = new Date();
+      CalFestivals.ensureYear?.(today.getFullYear());
+      CalFestivals.ensureYear?.(today.getFullYear() + 1);
+      const { ongoing, next, all } = CalFestivals.upcomingStatutory(today);
+      if (!all.length) {
+        boxes.forEach((box) => { box.hidden = true; box.innerHTML = ""; });
+        return;
+      }
+      const lead = ongoing || next;
+      const rangeNote = holidayRangeText(lead) + (lead.official ? "放假" : " · 放假安排尚未公布");
+      const headline = ongoing && next
+        ? `<p class="cal-holiday-next"><strong>${escapeHtml(ongoing.name + holidayWaitText(ongoing))}</strong> · 下一个${escapeHtml(next.name + holidayWaitText(next))}<span class="cal-holiday-next-range">${escapeHtml(rangeNote)}</span></p>`
+        : `<p class="cal-holiday-next">下一个法定节假日 <strong>${escapeHtml(lead.name + holidayWaitText(lead))}</strong><span class="cal-holiday-next-range">${escapeHtml(rangeNote)}</span></p>`;
+      const chips = all.map((item) => {
+        const yearPrefix = item.start.getFullYear() === today.getFullYear() ? "" : `${item.start.getFullYear()}年`;
+        const daysLabel = item.ongoing ? `还剩${holidayDaysLeft(item)}天` : item.daysUntil === 0 ? "今天" : `${item.daysUntil}天`;
+        const detail = `${yearPrefix}${item.name}${holidayWaitText(item)}，${holidayRangeText(item)}${item.official ? "放假" : "，放假安排尚未公布"}`;
+        return `<button type="button" class="cal-holiday-chip${item === lead ? " is-next" : ""}" data-holiday-ts="${item.start.getTime()}" aria-label="${escapeHtml(detail)}"><span>${escapeHtml(yearPrefix + item.name)}</span><span class="days">${escapeHtml(daysLabel)}</span></button>`;
+      }).join("");
+      const html = `${headline}<div class="cal-holiday-all">${chips}</div>`;
+      boxes.forEach((box) => {
+        box.hidden = false;
+        box.innerHTML = html;
+      });
+    }
+
+    function focusHoliday(ts) {
+      selectedDate = new Date(ts);
+      selectedDate.setHours(0, 0, 0, 0);
+      viewDate = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
+      view = "month";
+      $$(".cal-view-switch .chip").forEach((btn) => btn.classList.toggle("active", btn.dataset.view === "month"));
+      monthView.hidden = false;
+      listView.hidden = true;
+      const statsView = $("#cal-stats-view");
+      if (statsView) statsView.hidden = true;
+      const dayPanel = $("#cal-day-panel");
+      if (dayPanel) dayPanel.hidden = false;
+      open();
+    }
+
+    function festBadgeText(f, compact) {
+      if (f.kind === "cn-workday") return compact ? "调休" : (f.detail || "调休上班");
+      return compact ? String(f.name || "").replace(" · 放假", "") : (f.name || "");
     }
 
     function renderWeekdays() {
@@ -114,12 +188,13 @@
         if (isSel) cls.push("selected");
         const dayCls = weekday === 0 ? "sun" : weekday === 6 ? "sat" : "";
 
-        // 节日：取优先级最高的一个显示在 cell 里；存在法定节假日时给整 cell 加 has-holiday 类
+        // 节日：格子里只显示优先级最高的一个。法定放假和调休上班分别给整格上色。
         const festivals = window.CalFestivals ? CalFestivals.getFestivalsForDate(c.date) : [];
         const topFest = festivals[0];
-        if (topFest && topFest.kind === "cn-holiday") cls.push("has-holiday");
+        if (festivals.some((f) => f.kind === "cn-holiday")) cls.push("has-holiday");
+        if (festivals.some((f) => f.kind === "cn-workday")) cls.push("has-workday");
         const festBadge = topFest
-          ? `<span class="cal-cell-fest kind-${topFest.kind}" title="${escapeHtml(festivals.map((f) => f.emoji + " " + f.name).join(" · "))}">${topFest.emoji} ${escapeHtml(topFest.name.replace(" · 放假", ""))}</span>`
+          ? `<span class="cal-cell-fest kind-${topFest.kind}" title="${escapeHtml(festivals.map((f) => f.emoji + " " + (f.detail || f.name)).join(" · "))}">${topFest.emoji} ${escapeHtml(festBadgeText(topFest, true))}</span>`
           : "";
 
         const MAX = 3;
@@ -169,7 +244,7 @@
       const fests = window.CalFestivals ? CalFestivals.getFestivalsForDate(d) : [];
       if (fests.length) {
         festBanner = `<div class="cal-day-fests">` + fests.map((f) =>
-          `<span class="cal-day-fest kind-${f.kind}" title="${escapeHtml(f.name)}">${f.emoji} ${escapeHtml(f.name)}</span>`
+          `<span class="cal-day-fest kind-${f.kind}" title="${escapeHtml(f.detail || f.name)}">${f.emoji} ${escapeHtml(festBadgeText(f, false))}</span>`
         ).join("") + `</div>`;
       }
 
@@ -312,8 +387,10 @@
         else if (view === "stats") renderStatsView();
         renderDay();
         renderCountBar();
+        renderHolidayCountdown();
       } else {
         renderCountBar();
+        renderHolidayCountdown();
       }
       renderUpcoming();
       updateBadge();
@@ -372,8 +449,16 @@
 
     // 节假日 API 拉到了 → 自动重渲染月视图，让新数据立刻生效
     window.addEventListener("cal-holidays-updated", () => {
+      renderHolidayCountdown();
       if (!panel.hidden && monthView && !monthView.hidden) renderMonth();
     });
+    for (const box of [ $("#cal-holiday-countdown"), $("#home-holiday-countdown") ]) {
+      box?.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-holiday-ts]");
+        if (!btn) return;
+        focusHoliday(+btn.dataset.holidayTs);
+      });
+    }
 
     const statsView = $("#cal-stats-view");
     $$(".cal-view-switch .chip").forEach((b) => {
@@ -409,29 +494,43 @@
       setText("#stat-total-tasks", String(s.totalTasks));
       setText("#stat-total-done", String(s.totalCompleted));
       renderCountBar();
-      // 柱状图
+      // 柱状图。日期不放进 SVG：图会被横向拉宽，字会跟着变扁。
       const svg = $("#stats-chart");
+      const axis = $("#stats-chart-axis");
       if (!svg) return;
-      const W = 600, H = 160, PAD = 18;
-      const innerW = W - PAD * 2, innerH = H - PAD * 2;
+      const W = 600, H = 148, PAD_X = 8, PAD_TOP = 10, PAD_BOTTOM = 8;
+      const innerW = W - PAD_X * 2, innerH = H - PAD_TOP - PAD_BOTTOM;
       const n = s.days.length;
-      const bw = innerW / n * 0.75;
-      const gap = innerW / n * 0.25;
+      const slot = innerW / n;
+      const bw = slot * 0.72;
       const maxTotal = Math.max(1, ...s.days.map((d) => d.total));
       let g = "";
       s.days.forEach((d, i) => {
-        const x = PAD + i * (bw + gap);
+        const x = PAD_X + i * slot + (slot - bw) / 2;
         const hTotal = (d.total / maxTotal) * innerH;
         const hDone = (d.done / maxTotal) * innerH;
-        const yT = H - PAD - hTotal;
-        const yD = H - PAD - hDone;
-        g += `<rect class="bar-total" x="${x.toFixed(1)}" y="${yT.toFixed(1)}" width="${bw.toFixed(1)}" height="${hTotal.toFixed(1)}" rx="1.5" />`;
-        g += `<rect class="bar-done" x="${x.toFixed(1)}" y="${yD.toFixed(1)}" width="${bw.toFixed(1)}" height="${hDone.toFixed(1)}" rx="1.5" />`;
-        if (i % 5 === 0 || i === n - 1) {
-          g += `<text x="${(x + bw / 2).toFixed(1)}" y="${(H - 4).toFixed(1)}" text-anchor="middle">${d.date.getMonth() + 1}/${d.date.getDate()}</text>`;
-        }
+        const yT = H - PAD_BOTTOM - hTotal;
+        const yD = H - PAD_BOTTOM - hDone;
+        g += `<rect class="bar-total" x="${x.toFixed(1)}" y="${yT.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(hTotal, 0).toFixed(1)}" rx="2" />`;
+        g += `<rect class="bar-done" x="${x.toFixed(1)}" y="${yD.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(hDone, 0).toFixed(1)}" rx="2" />`;
       });
       svg.innerHTML = g;
+      if (!axis) return;
+      const marks = [];
+      for (let i = 0; i < n; i += 7) marks.push(i);
+      if (marks[marks.length - 1] !== n - 1) {
+        if (n - 1 - marks[marks.length - 1] < 4) marks.pop();
+        marks.push(n - 1);
+      }
+      axis.innerHTML = marks.map((i) => {
+        const d = s.days[i];
+        const center = PAD_X + i * slot + slot / 2;
+        const place = i === marks[0] ? "is-start" : i === marks[marks.length - 1] ? "is-end" : "is-mid";
+        const weekday = d.date.getDay();
+        const tone = i === n - 1 ? "is-today" : weekday === 0 ? "is-sun" : weekday === 6 ? "is-sat" : "";
+        const label = i === n - 1 ? "今天" : `${d.date.getMonth() + 1}/${d.date.getDate()}`;
+        return `<span class="${place} ${tone}" style="left:${(center / W * 100).toFixed(2)}%">${label}</span>`;
+      }).join("");
     }
 
     // iCal 导出/导入
@@ -502,6 +601,8 @@
     tEl("time").value = toTimeInput(d);
     tEl("allDay").checked = !!task?.allDay;
     tEl("time").disabled = !!task?.allDay;
+    tEl("important").value = PriorityMatrix.choiceValue(task?.important);
+    tEl("urgent").value = PriorityMatrix.choiceValue(task?.urgent);
 
     const color = task?.color || "#ff8fab";
     const colorInput = formTask.querySelector(`input[name="color"][value="${color}"]`);
@@ -566,6 +667,8 @@
       color: data.color || "#ff8fab",
       repeat,
       remindBefore: parseInt(data.remindBefore || "0", 10) || 0,
+      important: PriorityMatrix.parseChoice(data.important),
+      urgent: PriorityMatrix.parseChoice(data.urgent),
     };
     if (editingTaskId) {
       const old = Cal.get(editingTaskId);
@@ -592,6 +695,7 @@
   }
 
 
+    UICal.openTaskDialog = openTaskDialog;
     return UICal;
   };
 })();

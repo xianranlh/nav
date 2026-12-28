@@ -28,10 +28,10 @@
   syncTheme();
   themeMedia.addEventListener("change", syncTheme);
   addEventListener("storage", syncTheme);
-  const DEFAULT_PORTRAIT = "assets/pet/xiaoying-portrait.png";
+  const DEFAULT_PORTRAIT = "assets/pet/pom-pom-portrait.png";
 
   let cfg = Config.load();
-  let previewMode = "guard";
+  let previewMode = cfg.activityMode || "guard";
   try { cfg = await Config.ensureMigrated(cfg); } catch (error) {
     console.warn("[pet] v2 自定义图片迁移暂未完成：", error?.message || error);
   }
@@ -56,7 +56,9 @@
   const actor = new PetActor({
     container: playground,
     fxLayer,
-    scale: 2,
+    scale: 2 * cfg.scale,
+    motion: cfg.motion,
+    followPointer: cfg.followPointer,
     custom: configImage(cfg) || null,
     autonomous: true,
     chatty: false,
@@ -64,7 +66,7 @@
     onPetClick(a) {
       a.hearts(3);
       a.say(pick(LINES.pat));
-      a.emote(Math.random() < 0.5 ? "shy" : "joy");
+      a.emote("wave", 1.4);
     },
   });
 
@@ -78,7 +80,7 @@
     const hint = $("pg-hint");
     if (hint) {
       hint.textContent = mode === "patrol"
-        ? "巡逻中 · 点击平台可让她跑过去"
+        ? "巡逻中 · 点击平台可让帕姆跑过去"
         : "站岗中 · 切换巡逻后可点击平台移动";
       hint.classList.remove("fade");
     }
@@ -87,6 +89,7 @@
   function setActivityMode(next, { announce = true } = {}) {
     const mode = next === "patrol" ? "patrol" : "guard";
     previewMode = mode;
+    if (announce) { cfg.activityMode = mode; cfg = Config.save(cfg); }
     actor.setActivityMode(mode);
     actor.speed = mode === "patrol" ? 95 : 60;
     if (mode === "patrol") {
@@ -172,6 +175,13 @@
 
   function refreshUI() {
     $("pet-name").textContent = cfg.name;
+    previewMode = cfg.activityMode;
+    actor.setActivityMode(previewMode);
+    actor.setMotion(cfg.motion);
+    actor.setFollowPointer(cfg.followPointer);
+    actor.setScale(2 * cfg.scale);
+    $("pet-display-mode").value = cfg.displayMode;
+    $("chk-follow-pointer").checked = cfg.followPointer;
     $("pet-portrait-img").src = configImage(cfg) || DEFAULT_PORTRAIT;
     $("btn-restore")?.classList.toggle("is-active", cfg.skin?.kind !== "custom" && !cfg._legacyDataUrl);
     $("btn-upload")?.classList.toggle("is-active", cfg.skin?.kind === "custom" || !!cfg._legacyDataUrl);
@@ -179,8 +189,11 @@
       $("pet-custom-name").textContent = cfg.skin?.kind === "custom" || cfg._legacyDataUrl ? "我的形象" : "我的图片";
     }
     $("chk-home").checked = cfg.homeWidget;
-    if ($("pet-home-scale")) $("pet-home-scale").value = cfg.homeScale || "md";
-    if ($("pet-speech-frequency")) $("pet-speech-frequency").value = cfg.speechFrequency || "normal";
+    const percent = Math.round((Number(cfg.scale) || 1) * 100);
+    if ($("pet-home-scale")) $("pet-home-scale").value = String(percent);
+    if ($("pet-scale-value")) $("pet-scale-value").textContent = `${percent}%`;
+    if ($("pet-speech-frequency")) $("pet-speech-frequency").checked = cfg.speech !== false && cfg.speechFrequency !== "quiet";
+    if ($("chk-motion")) $("chk-motion").checked = cfg.motion !== false;
     if ($("chk-status-badge")) $("chk-status-badge").checked = cfg.showStatusBadge !== false;
     syncAnchorUI();
     syncQuickActionsUI();
@@ -194,15 +207,17 @@
     "bottom-left": { xRatio: 0.06, yRatio: 0.08 },
     "bottom-right": { xRatio: 0.88, yRatio: 0.08 },
   };
+  const SPOTS = {
+    "top-left": { place: "side", edge: "left", at: 0.32 },
+    "top-right": { place: "side", edge: "right", at: 0.32 },
+    "bottom-left": { place: "floor", edge: "left", at: 0.12 },
+    "bottom-right": { place: "floor", edge: "right", at: 0.88 },
+  };
 
   function closestAnchor() {
-    let best = "bottom-right";
-    let distance = Infinity;
-    for (const [name, anchor] of Object.entries(ANCHORS)) {
-      const current = Math.abs((cfg.anchor?.xRatio ?? 0.88) - anchor.xRatio) + Math.abs((cfg.anchor?.yRatio ?? 0.08) - anchor.yRatio);
-      if (current < distance) { best = name; distance = current; }
-    }
-    return best;
+    const spot = window.PetCompanion?.spotFor?.(cfg, "wide") || { place: "floor", edge: "right", at: cfg.anchor?.xRatio ?? 0.88 };
+    if (spot.place === "side") return spot.edge === "left" ? "top-left" : "top-right";
+    return spot.edge === "left" || spot.at < 0.5 ? "bottom-left" : "bottom-right";
   }
 
   function syncAnchorUI() {
@@ -233,24 +248,14 @@
   // Preview only changes this actor; never publish fake offline/work states.
   let previewTimer = 0;
   $("status-demo")?.addEventListener("click", (e) => {
-    const btn = e.target.closest("[data-st]");
+    const btn = e.target.closest("[data-anim]");
     if (!btn) return;
-    const st = btn.dataset.st;
-    $("status-demo").querySelectorAll(".st-chip").forEach((c) => c.classList.toggle("active", c === btn));
-    // 本页 actor 不是 statusDriven，直接套动作
-    const map = {
-      idle: "idle", thinking: "walk", working: "runR",
-      done: "joy", error: "shy", offline: "sleep",
-    };
-    actor.s.sleeping = st === "offline";
-    actor.s.busy = st === "thinking" || st === "working";
-    actor.s.targetX = null;
-    actor.setAnim(map[st] || "idle", true);
-    actor.say(pick(LINES[st] || LINES.idle), 2000);
+    $("status-demo").querySelectorAll(".st-chip").forEach(c => c.classList.toggle("active", c === btn));
+    actor.s.sleeping = false;
+    actor.emote(btn.dataset.anim, 3.2);
     $("status-demo").querySelectorAll(".st-chip").forEach(c => c.setAttribute("aria-pressed", String(c === btn)));
     clearTimeout(previewTimer);
     previewTimer = setTimeout(() => {
-      actor.s.sleeping = false; actor.s.busy = false; actor.setAnim("idle", true);
       $("status-demo").querySelectorAll(".st-chip").forEach(c => { c.classList.remove("active"); c.setAttribute("aria-pressed", "false"); });
     }, 3200);
   });
@@ -268,7 +273,7 @@
       const previousFilename = cfg.skin?.kind === "custom" ? cfg.skin.mediaFilename : "";
       cfg.skin = await Config.uploadCustomImage(dataUrl, "pet.png");
       const base = (file.name.replace(/\.[^.]+$/, "").slice(0, 12)) || "我的宠物";
-      if (!cfg.name || cfg.name === "小樱") cfg.name = base;
+      if (!cfg.name || cfg.name === "帕姆") cfg.name = base;
       cfg = Config.save(cfg);
       actor.setCustom(configImage(cfg));
       if (previousFilename && previousFilename !== cfg.skin.mediaFilename) {
@@ -277,7 +282,7 @@
       refreshUI();
       actor.hearts(4);
       actor.say("新形象登场！", 2800);
-      actor.emote("joy", 2.2);
+      actor.emote("wave", 2.2);
       toast("形象已更新");
     } catch (err) {
       console.error(err);
@@ -293,7 +298,7 @@
     const previousFilename = cfg.skin?.kind === "custom" ? cfg.skin.mediaFilename : "";
     try { delete cfg._legacyDataUrl; } catch (_) {}
     cfg.skin = { ...window.SakuraPetConfig.BUILTIN_SKIN };
-    if (!cfg.name || cfg.name === "我的宠物") cfg.name = "小樱";
+    if (!cfg.name || cfg.name === "我的宠物") cfg.name = "帕姆";
     cfg = Config.save(cfg);
     actor.setCustom(null);
     if (previousFilename) {
@@ -353,18 +358,38 @@
     setActivityMode(button.dataset.mode);
   });
 
-  $("pet-home-scale")?.addEventListener("change", (e) => {
-    cfg.homeScale = ["sm", "md", "lg"].includes(e.target.value) ? e.target.value : "md";
-    Config.save(cfg);
-    toast("悬浮桌宠尺寸已更新");
-    actor.say(cfg.homeScale === "lg" ? "这样更醒目啦～" : cfg.homeScale === "sm" ? "变得小巧一些" : "标准尺寸正合适", 2200);
-  });
+  let scaleTimer = 0;
+  function applyScale(percent, announce) {
+    const scale = Math.min(1.5, Math.max(0.5, percent / 100));
+    cfg.scale = scale;
+    actor.setScale(2 * scale);
+    cfg.homeScale = scale < 0.875 ? "sm" : scale > 1.125 ? "lg" : "md";
+    if ($("pet-home-scale")) $("pet-home-scale").value = String(Math.round(scale * 100));
+    if ($("pet-scale-value")) $("pet-scale-value").textContent = `${Math.round(scale * 100)}%`;
+    clearTimeout(scaleTimer);
+    scaleTimer = setTimeout(() => { cfg = Config.save(cfg); }, 160);
+    if (announce) actor.say(scale === 1 ? "标准大小正合适" : scale > 1 ? "这样更醒目啦～" : "变得小巧一些", 1800);
+  }
+  $("pet-home-scale")?.addEventListener("input", (e) => applyScale(Number(e.target.value), false));
+  $("pet-home-scale")?.addEventListener("change", (e) => applyScale(Number(e.target.value), true));
+  $("btn-scale-reset")?.addEventListener("click", () => applyScale(100, true));
 
   $("pet-speech-frequency")?.addEventListener("change", (e) => {
-    cfg.speechFrequency = ["quiet", "normal", "lively"].includes(e.target.value) ? e.target.value : "normal";
-    Config.save(cfg);
-    toast(cfg.speechFrequency === "quiet" ? "自动对白已关闭，仍可主动互动" : "对白频率已更新");
+    cfg.speech = e.target.checked;
+    cfg.speechFrequency = cfg.speech ? (cfg.speechFrequency === "lively" ? "lively" : "normal") : "quiet";
+    cfg = Config.save(cfg);
+    toast(cfg.speech ? "台词已打开" : "台词已关闭，出错时仍会说明");
   });
+
+  $("chk-motion")?.addEventListener("change", (e) => {
+    cfg.motion = e.target.checked;
+    cfg = Config.save(cfg);
+    actor.setMotion(cfg.motion);
+    toast(cfg.motion ? "动作已打开" : "已切换为静止画面");
+  });
+
+  $("pet-display-mode").addEventListener("change", e => { cfg.displayMode = e.target.value; cfg = Config.save(cfg); });
+  $("chk-follow-pointer").addEventListener("change", e => { cfg.followPointer = e.target.checked; cfg = Config.save(cfg); actor.setFollowPointer(cfg.followPointer); });
 
   $("chk-status-badge")?.addEventListener("change", (e) => {
     cfg.showStatusBadge = e.target.checked;
@@ -375,8 +400,11 @@
   $("pet-anchor-map")?.addEventListener("click", (e) => {
     const button = e.target.closest("button[data-anchor]");
     if (!button || !ANCHORS[button.dataset.anchor]) return;
+    const spot = SPOTS[button.dataset.anchor];
     cfg.anchor = { ...ANCHORS[button.dataset.anchor] };
-    Config.save(cfg);
+    cfg.placement = { wide: { ...spot }, narrow: { ...spot } };
+    cfg.away = false;
+    cfg = Config.save(cfg);
     syncAnchorUI();
     toast(`首页位置已切换为${button.getAttribute("aria-label")}`);
   });
@@ -397,13 +425,15 @@
 
   $("btn-reset-position")?.addEventListener("click", () => {
     cfg.anchor = { xRatio: 0.88, yRatio: 0.08 };
-    Config.save(cfg);
+    cfg.placement = {};
+    cfg.away = false;
+    cfg = Config.save(cfg);
     syncAnchorUI();
     toast("桌宠已回到首页右下角");
     actor.say("回到默认位置啦～", 2200);
   });
 
-  /* ---------- 抠图 ---------- */
+  /* ---------- 图片尺寸与透明边缘 ---------- */
   function processImage(file) {
     return new Promise((resolve, reject) => {
       const url = URL.createObjectURL(file);
@@ -411,7 +441,7 @@
       img.onload = () => {
         URL.revokeObjectURL(url);
         try {
-          const MAX = 240;
+          const MAX = 768;
           const k = Math.min(1, MAX / Math.max(img.width, img.height));
           const w = Math.max(1, Math.round(img.width * k));
           const h = Math.max(1, Math.round(img.height * k));
@@ -420,7 +450,7 @@
           const ctx = cv.getContext("2d");
           ctx.drawImage(img, 0, 0, w, h);
           const id = ctx.getImageData(0, 0, w, h);
-          removeUniformBg(id, w, h);
+          // Preserve the supplied image and its existing alpha.
           ctx.putImageData(id, 0, 0);
           resolve(trimCanvas(cv, id, w, h).toDataURL("image/png"));
         } catch (err) { reject(err); }
@@ -428,33 +458,6 @@
       img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("bad image")); };
       img.src = url;
     });
-  }
-  function removeUniformBg(id, w, h) {
-    const d = id.data;
-    const px = (x, y) => (y * w + x) * 4;
-    const corners = [px(0, 0), px(w - 1, 0), px(0, h - 1), px(w - 1, h - 1)];
-    if (corners.some((i) => d[i + 3] < 250)) return;
-    const cr = d[corners[0]], cg = d[corners[0] + 1], cb = d[corners[0] + 2];
-    const dist = (i) => Math.abs(d[i] - cr) + Math.abs(d[i + 1] - cg) + Math.abs(d[i + 2] - cb);
-    if (!corners.every((i) => dist(i) < 90)) return;
-    const TOL = 110;
-    const seen = new Uint8Array(w * h);
-    const queue = [];
-    for (let x = 0; x < w; x++) queue.push(x, x + (h - 1) * w);
-    for (let y = 0; y < h; y++) queue.push(y * w, y * w + w - 1);
-    while (queue.length) {
-      const p = queue.pop();
-      if (seen[p]) continue;
-      seen[p] = 1;
-      const i = p * 4;
-      if (dist(i) > TOL) continue;
-      d[i + 3] = 0;
-      const x = p % w, y = (p / w) | 0;
-      if (x > 0) queue.push(p - 1);
-      if (x < w - 1) queue.push(p + 1);
-      if (y > 0) queue.push(p - w);
-      if (y < h - 1) queue.push(p + w);
-    }
   }
   function trimCanvas(cv, id, w, h) {
     const d = id.data;

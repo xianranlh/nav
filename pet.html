@@ -8,13 +8,13 @@
   <link rel="icon" href="assets/icons/app-icon.svg" type="image/svg+xml" />
   <meta name="theme-color" content="#0b1f42" />
   <link rel="stylesheet" href="styles/theme-tokens.css?v=20260921-unified2" />
-  <link rel="stylesheet" href="styles/pet.css?v=20260907d" />
+  <link rel="stylesheet" href="styles/pet.css?v=20261105-pom-pom" />
   <link rel="stylesheet" href="themes/sakura.css" />
   <link rel="stylesheet" href="themes/q-anime.css" />
   <link rel="stylesheet" href="themes/dark-minimal.css" />
   <link rel="stylesheet" href="themes/paper.css" />
   <link rel="stylesheet" href="styles/unified.css?v=20260921-unified2" />
-  <link rel="stylesheet" href="styles/pet-studio.css?v=20260909f" />
+  <link rel="stylesheet" href="styles/pet-studio.css?v=20261105-pom-pom" />
   <link rel="stylesheet" href="themes/xuanbird.css?v=20260916" />
   <link rel="stylesheet" href="themes/liquid-glass.css?v=20260916" />
 </head>
@@ -35,26 +35,29 @@
     <div class="pet-dashboard">
       <section class="glass pet-panel pet-character-panel" aria-labelledby="pet-character-title">
         <header class="pet-panel-head">
-          <div><span>我的伙伴</span><h2 id="pet-character-title">一起度过今天</h2></div>
+          <div><span>我的伙伴</span><h2 id="pet-character-title">列车长，正在待命</h2></div>
           <button class="pet-btn pet-btn-accent" id="btn-pat" title="和伙伴打个招呼">打个招呼</button>
         </header>
         <div class="pet-character-summary">
           <img id="pet-portrait-img" alt="" hidden />
           <div class="pet-info">
             <div class="pet-name-row">
-              <h2 id="pet-name" title="点击改名">小樱</h2>
+              <h2 id="pet-name" title="点击改名">帕姆</h2>
               <button type="button" class="name-edit-btn" id="btn-rename" title="改名" aria-label="给伙伴改名">✎</button>
               <span class="pet-role-tag">桌宠伙伴</span>
             </div>
-            <p class="pet-desc">单击角色打招呼，直接拖动调整位置，右键打开菜单。</p>
-            <details class="pet-preview-details"><summary>看看她的动作</summary>
+            <p class="pet-desc">拖动帕姆到喜欢的位置，目光会跟随指针。用下方控制条发起对话，查看任务进度，或切换为 Mini 模式。</p>
+            <details class="pet-preview-details" open><summary>动作预览</summary>
             <div class="status-demo" id="status-demo" aria-label="状态动作预览">
-              <button type="button" class="st-chip" data-st="idle">待命</button>
-              <button type="button" class="st-chip" data-st="thinking">思考</button>
-              <button type="button" class="st-chip" data-st="working">工作</button>
-              <button type="button" class="st-chip" data-st="done">完成</button>
-              <button type="button" class="st-chip" data-st="error">出错</button>
-              <button type="button" class="st-chip" data-st="offline">离线</button>
+              <button type="button" class="st-chip" data-anim="idle">待命</button>
+              <button type="button" class="st-chip" data-anim="runL">向左跑</button>
+              <button type="button" class="st-chip" data-anim="runR">向右跑</button>
+              <button type="button" class="st-chip" data-anim="wave">招手</button>
+              <button type="button" class="st-chip" data-anim="jump">跳跃</button>
+              <button type="button" class="st-chip" data-anim="working">工作</button>
+              <button type="button" class="st-chip" data-anim="waiting">等待输入</button>
+              <button type="button" class="st-chip" data-anim="review">检查</button>
+              <button type="button" class="st-chip" data-anim="failed">出错</button>
             </div></details>
           </div>
         </div>
@@ -62,51 +65,61 @@
           <h3>伙伴形象</h3>
           <div class="pet-skin-grid" role="group" aria-label="伙伴形象">
             <button type="button" class="pet-skin-card" id="btn-restore">
-              <img src="assets/pet/xiaoying-portrait.png" alt="原创星轨角色小樱" />
-              <span><strong>星轨小樱</strong><small>内置原创角色</small></span>
+              <img src="assets/pet/pom-pom-portrait.png" alt="帕姆" />
+              <span><strong>帕姆</strong><small>列车长 · 动态形象</small></span>
             </button>
             <button type="button" class="pet-skin-card" id="btn-upload">
               <span class="pet-upload-mark" aria-hidden="true">＋</span>
-              <span><strong id="pet-custom-name">我的图片</strong><small>PNG / JPEG / WebP</small></span>
+              <span><strong id="pet-custom-name">我的图片</strong><small>静态形象 · PNG / JPEG / WebP</small></span>
             </button>
           </div>
           <input type="file" id="pet-file" accept="image/png,image/jpeg,image/webp" hidden />
         </div>
         <div class="playground" id="playground" aria-label="伙伴动作预览场地">
-          <div class="pg-sky"><span class="pg-cloud c1">☁️</span><span class="pg-cloud c2">☁️</span><span class="pg-sun" id="pg-sun">☀️</span></div>
+          <div class="pg-sky" aria-hidden="true"><span class="pg-cloud c1">☁️</span><span class="pg-cloud c2">☁️</span><span class="pg-sun" id="pg-sun">☀️</span></div>
           <div class="pg-ground" id="pg-ground"><span class="pg-flower" style="left:14%">✦</span><span class="pg-flower" style="left:38%">✧</span><span class="pg-flower" style="left:68%">✦</span><span class="pg-flower" style="left:86%">✧</span></div>
-          <div class="pg-hint" id="pg-hint">站岗中 · 切换巡逻后可点击平台移动</div>
+          <div class="pg-hint" id="pg-hint">移动指针，看看帕姆的目光</div>
           <div class="fx-layer" id="fx-layer"></div>
         </div>
           <div class="pet-setting-row">
-            <span><strong>预览模式</strong><small>仅影响上方角色演示</small></span>
-            <div class="pet-segment" id="pet-activity-mode" role="group" aria-label="预览模式"><button type="button" data-mode="guard">站岗</button><button type="button" data-mode="patrol">巡逻</button></div>
+            <span><strong>活动方式</strong><small>首页与预览同步。工作时会停下巡逻</small></span>
+            <div class="pet-segment" id="pet-activity-mode" role="group" aria-label="活动方式"><button type="button" data-mode="guard">站岗</button><button type="button" data-mode="patrol">巡逻</button></div>
           </div>
       </section>
 
       <section class="glass pet-panel pet-settings-panel" aria-labelledby="pet-display-title">
         <header class="pet-panel-head"><div><span>显示偏好</span><h2 id="pet-display-title">首页悬浮桌宠</h2></div></header>
         <div class="pet-setting-list">
+          <label class="pet-setting-row"><span><strong>显示模式</strong><small>Mini 只显示快捷对话和活动控制条</small></span><select id="pet-display-mode"><option value="pet">帕姆</option><option value="mini">Mini</option></select></label>
+          <label class="pet-setting-row"><span><strong>跟随指针</strong><small>空闲时朝向鼠标；工作与拖动时优先播放对应动作</small></span><input class="pet-switch" type="checkbox" id="chk-follow-pointer" checked /></label>
           <label class="pet-setting-row">
-            <span><strong>首页显示</strong><small>透明悬浮角色，打开工具面板时自动避让</small></span>
+            <span><strong>首页显示</strong><small>透明悬浮角色，打开模态对话框时自动避让</small></span>
             <input class="pet-switch" type="checkbox" id="chk-home" checked />
           </label>
 
           <label class="pet-setting-row" for="pet-home-scale">
-            <span><strong>悬浮桌宠尺寸</strong><small>适配不同屏幕密度</small></span>
-            <select id="pet-home-scale"><option value="sm">小巧</option><option value="md">标准</option><option value="lg">醒目</option></select>
+            <span><strong>桌宠大小</strong><small id="pet-scale-readout">调整角色大小，控制条和文字保持清晰</small></span>
+            <input id="pet-home-scale" type="range" min="50" max="150" step="5" value="100" aria-valuemin="50" aria-valuemax="150" />
           </label>
-          <label class="pet-setting-row" for="pet-speech-frequency">
-            <span><strong>对白频率</strong><small>任务状态不受静音影响</small></span>
-            <select id="pet-speech-frequency"><option value="quiet">安静</option><option value="normal">适中</option><option value="lively">活泼</option></select>
+          <div class="pet-setting-row">
+            <span><strong>大小</strong><small id="pet-scale-value">100%</small></span>
+            <button type="button" class="pet-btn" id="btn-scale-reset">恢复 100%</button>
+          </div>
+          <label class="pet-setting-row">
+            <span><strong>台词</strong><small id="pet-speech-note">只在操作或有结果时说，任务详情始终可在活动列表查看</small></span>
+            <input class="pet-switch" type="checkbox" id="pet-speech-frequency" checked />
           </label>
           <label class="pet-setting-row">
-            <span><strong>任务状态</strong><small>显示工作、同步和离线状态</small></span>
+            <span><strong>动作</strong><small>关闭后使用静止画面，也遵循系统的减少动态设置</small></span>
+            <input class="pet-switch" type="checkbox" id="chk-motion" checked />
+          </label>
+          <label class="pet-setting-row">
+            <span><strong>任务状态</strong><small>等待输入、阻塞、待查看与运行状态</small></span>
             <input class="pet-switch" type="checkbox" id="chk-status-badge" checked />
           </label>
         </div>
         <div class="pet-anchor-block">
-          <div class="pet-anchor-copy"><strong>悬浮桌宠位置</strong><small>直接拖动首页角色也可调整</small></div>
+          <div class="pet-anchor-copy"><strong>桌宠位置</strong><small>拖动后停在原处，宽屏和窄屏分别记住位置</small></div>
           <div class="pet-anchor-map" id="pet-anchor-map" role="group" aria-label="选择首页桌宠位置">
             <span class="pet-safe-zone">页面安全区</span>
             <button type="button" data-anchor="top-left" aria-label="左上">✦</button>
@@ -120,7 +133,7 @@
 
       <section class="glass pet-panel pet-shortcuts-panel" aria-labelledby="pet-shortcuts-title">
         <header class="pet-panel-head"><div><span>快捷入口</span><h2 id="pet-shortcuts-title">快捷动作</h2></div><span class="pet-shortcut-count" id="pet-shortcut-count">0 / 4</span></header>
-        <p class="pet-panel-note">选择最多 4 个工具，右键角色或点击「⋯」后即可使用。</p>
+        <p class="pet-panel-note">选择最多 4 个工具。点击首页的帕姆，竖向菜单里就能打开。</p>
         <div class="pet-quick-grid" id="pet-quick-actions">
           <label><input type="checkbox" value="todo" /><span><b>✓</b><strong>待办</strong><small>查看提醒事项</small></span></label>
           <label><input type="checkbox" value="calendar" /><span><b>✓</b><strong>日历</strong><small>查看今天日程</small></span></label>
@@ -132,7 +145,7 @@
       </section>
     </div>
 
-    <footer class="pet-footer">✦ 闲然导航 — 星轨状态桌宠</footer>
+    <footer class="pet-footer">Alt + Shift + P · 显示桌宠并打开快捷对话</footer>
   </main>
 
   <dialog class="pet-dialog" id="dlg-rename">
@@ -150,10 +163,11 @@
     <div class="help-body">
       <h3>使用桌宠</h3>
       <ul>
-        <li><b>操作面板</b>：点击首页悬浮桌宠，打开工具、调整模式或收起桌宠；点击星星按钮可恢复。</li>
-        <li><b>状态伴侣</b>：首页桌宠会反映 AI 思考/生图、数据同步、网络离线等状态。</li>
-        <li><b>轻互动</b>：点一下打个招呼；可改名、换自定义形象。</li>
-        <li><b>移动位置</b>：直接拖动角色调整位置，也可聚焦角色后用方向键移动。</li>
+        <li><b>移动</b>：按住帕姆拖动，向左或向右拖动时播放对应跑步动作。松手停在当前位置；聚焦角色后可用方向键微调，Escape 回到默认位置。</li>
+        <li><b>对话</b>：点击控制条的对话按钮，输入后 Enter 发送，Shift + Enter 换行。使用导航中已配置的 AI；已有草稿会保留。</li>
+        <li><b>动态</b>：查看 AI、同步与知识库活动。等待输入优先，其次是阻塞、待查看和运行中；点击完成的活动后标为已读。</li>
+        <li><b>外观</b>：帕姆支持完整动作和方向注视。上传的个人图片作为静态形象使用。Mini 模式保留控制条，隐藏角色。</li>
+        <li><b>显示</b>：右键打开菜单，可隐藏桌宠或进入设置。在 AI 对话里输入 /pet 切换显示；Alt + Shift + P 再次显示并聚焦快捷对话。</li>
       </ul>
       <div class="dlg-actions">
         <button type="button" class="pet-btn pet-btn-accent" data-close>知道了</button>
@@ -166,10 +180,12 @@
   <script src="js/auth.js"></script>
   <script src="js/sync.js?v=v1.24.3"></script>
   <script src="js/sakura-remote.js?v=20260909f"></script>
-  <script src="js/pet-config.js?v=20260909f"></script>
-  <script src="js/pet-events.js?v=v1.24.4"></script>
-  <script src="js/pet-engine.js?v=20260909f"></script>
+  <script src="js/pet-config.js?v=20261105-pom-pom"></script>
+  <script src="js/pet-events.js?v=20261105-pom-pom"></script>
+  <script src="js/pet-sprites.js?v=20261105-pom-pom"></script>
+  <script src="js/pet-engine.js?v=20261105-pom-pom"></script>
+  <script src="js/pet-companion.js?v=20261105-pom-pom"></script>
   <script src="js/homepage-theme.js?v=20260916"></script>
-  <script src="js/pet.js?v=20260921-unified2"></script>
+  <script src="js/pet.js?v=20261105-pom-pom"></script>
 </body>
 </html>

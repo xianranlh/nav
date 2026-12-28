@@ -31,7 +31,10 @@
       this.seedIfEmpty();
     },
 
-    save() { localStorage.setItem(KEY, JSON.stringify(this.data)); },
+    save() {
+      localStorage.setItem(KEY, JSON.stringify(this.data));
+      if (typeof CustomEvent === "function") window.dispatchEvent?.(new CustomEvent("nav:tasks-changed"));
+    },
 
     seedIfEmpty() {
       if (this.data.tasks.length) return;
@@ -70,6 +73,8 @@
         doneDates: [],
         done: false,
         remindBefore: 0,
+        important: null,
+        urgent: null,
         tags: [],
         createdAt: Date.now(),
       }, partial || {});
@@ -82,6 +87,14 @@
       const t = this.get(id);
       if (!t) return null;
       Object.assign(t, patch);
+      const item = linkedReminder(t);
+      if (item) {
+        for (const key of ["important", "urgent"]) {
+          if (key in patch) item[key] = typeof patch[key] === "boolean" ? patch[key] : null;
+        }
+        item.updatedAt = Date.now();
+        window.Todo.save();
+      }
       this.save();
       return t;
     },
@@ -95,6 +108,10 @@
   };
 
   function uid() { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36); }
+
+  function linkedReminder(task) {
+    return window.Todo?.data?.items?.find((item) => item.calTaskId === task.id || "task-from-todo-" + item.id === task.id);
+  }
 
   // ===================== 重复规则计算 =====================
   /** 把时间戳向前推进到下一次发生（不做例外/完成判断） */
@@ -216,6 +233,8 @@
   function markDone(task, ts) {
     if (!task.repeat || task.repeat.type === "none") {
       task.done = true;
+      const item = linkedReminder(task);
+      if (item && !item.done) window.Todo.toggleDone(item.id);
     } else {
       task.doneDates = task.doneDates || [];
       if (!task.doneDates.includes(ts)) task.doneDates.push(ts);
@@ -223,7 +242,11 @@
     Cal.save();
   }
   function undoDone(task, ts) {
-    if (!task.repeat || task.repeat.type === "none") task.done = false;
+    if (!task.repeat || task.repeat.type === "none") {
+      task.done = false;
+      const item = linkedReminder(task);
+      if (item?.done) window.Todo.toggleDone(item.id);
+    }
     else task.doneDates = (task.doneDates || []).filter((x) => x !== ts);
     Cal.save();
   }

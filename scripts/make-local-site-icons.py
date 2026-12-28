@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 from pathlib import Path
 
-OUT_DIR = Path("/root/nav/data/xianran-nav/media/icon")
-DB_PATH = Path("/root/nav/data/xianran-nav/sakura.db")
+_DATA_DIR = Path(os.environ.get("NAV_DATA_DIR", str(Path(__file__).resolve().parents[1] / "data" / "xianran-nav")))
+OUT_DIR = _DATA_DIR / "media" / "icon"
+DB_PATH = _DATA_DIR / "sakura.db"
 URL_PREFIX = "/api/media/file/icon"
 
 
@@ -238,28 +240,8 @@ ICONS = {
     ),
 }
 
-HOST_TO_SLUG = {
-    "home.xianran.de": "home",
-    "netcup.xianran.de": "panel",
-    "auth.xianran.de": "authentik",
-    "minio.xianran.de": "minio",
-    "astr.xianran.de": "astrbot",
-    "newapi.xianran.de": "newapi",
-    "cpa.xianran.de": "cpa",
-    "chat.xianran.de": "grok",
-    "sill.xianran.de": "tavern",
-    "gy.xianran.de": "gying",
-    "jellyfin.xianran.de": "jellyfin",
-    "komga.xianran.de": "komga",
-    "kalo.xianran.de": "kalo",
-    "jm.xianran.de": "jm",
-    "img.xianran.de": "lsky",
-    "clip.xianran.de": "clip",
-    "obsync.xianran.de": "obsidian",
-    "openwrite.xianran.de": "openwrite",
-    "comic.xianran.de": "farm",
-    "xiuxian.xianran.de": "xiuxian",
-}
+_HOSTS_FILE = Path(os.environ.get("NAV_LOCAL_SITE_HOSTS", str(Path(__file__).with_name("local-site-hosts.json"))))
+HOST_TO_SLUG = json.loads(_HOSTS_FILE.read_text()) if _HOSTS_FILE.exists() else {}
 
 
 def host_of(url: str) -> str:

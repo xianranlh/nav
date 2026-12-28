@@ -39,10 +39,11 @@ window.createAIConversationLayout = function ({ UIAI, UIArchive, toast }) {
   sidebar.setAttribute('aria-label', '历史对话');
   sidebar.innerHTML = `<div class="ai-sidebar-top"><span>我的对话</span><button type="button" class="ai-sidebar-close" aria-label="收起会话侧栏">×</button></div>
     <button type="button" class="ai-new-conversation">＋ 新建对话</button>
-    <label class="ai-session-search"><span class="sr-only">搜索历史对话</span><input type="search" placeholder="搜索对话…" autocomplete="off" aria-label="搜索历史对话"></label>
+    <div class="ai-session-search nav-search" data-search-field><input id="ai-history-search" type="search" placeholder="搜索对话…" autocomplete="off" inputmode="search" spellcheck="false" aria-label="搜索历史对话"></div>
     <div class="ai-sidebar-list" aria-label="会话列表"><p class="ai-sidebar-empty">正在读取对话…</p></div>
     <div class="ai-sidebar-footer"></div>`;
   chat.prepend(sidebar);
+  window.NavSearch?.mount(sidebar);
   sidebar.lastElementChild.append(find('#ai-sessions'), find('#ai-gallery'));
   const shade = document.createElement('button'); shade.type = 'button'; shade.className = 'ai-sidebar-shade';
   shade.setAttribute('aria-label', '收起会话侧栏'); shade.tabIndex = -1;

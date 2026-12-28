@@ -264,6 +264,7 @@
         });
         const data = await r.json();
         if (!data.ok) { toast(data.error || "导入失败", 3600); return; }
+        window.Music?.invalidatePlaybackUrls();
         toast("音源已接入：" + (data.source?.name || ""));
         await this.refreshSources();
       } catch (e) {
@@ -274,6 +275,7 @@
     async removeSource(id) {
       if (!confirm("删除这个音源？")) return;
       await fetch("/api/music/sources/" + encodeURIComponent(id), { method: "DELETE" });
+      window.Music?.invalidatePlaybackUrls();
       await this.refreshSources();
     },
 
@@ -283,6 +285,7 @@
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ enabled }),
       });
+      window.Music?.invalidatePlaybackUrls();
       await this.refreshSources();
     },
 

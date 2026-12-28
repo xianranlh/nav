@@ -9,8 +9,10 @@ import tempfile
 import shutil
 import hashlib
 
-BASE = Path(os.environ.get('NAV_OBS_EXPORT_DIR', '/root/nav-obs-sync'))
-SOURCE = Path(os.environ.get('OBS_SYNC_STORAGE', '/root/fast-note-sync-service/storage'))
+_CONFIG_FILE = Path(__file__).with_name('obs-sync.local.json')
+_CONFIG = json.loads(_CONFIG_FILE.read_text()) if _CONFIG_FILE.exists() else {}
+BASE = Path(os.environ.get('NAV_OBS_EXPORT_DIR', _CONFIG.get('exportDir', './data/obs-sync-export')))
+SOURCE = Path(os.environ.get('OBS_SYNC_STORAGE', _CONFIG.get('storageDir', './data/obs-sync-storage')))
 TARGET = BASE / 'vault'
 STATE = BASE / 'state.json'
 

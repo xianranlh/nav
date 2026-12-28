@@ -45,7 +45,7 @@ test("homepage ships the Obsidian knowledge cabin and no longer redirects knowle
   const ui = fs.readFileSync("js/ui/knowledge.ui.js", "utf8");
   const css = fs.readFileSync("styles/astral-ui.css", "utf8");
   const routes = fs.readFileSync("server/knowledge/routes.js", "utf8");
-  const server = fs.readFileSync("server/index.js", "utf8");
+  const server = fs.readFileSync("server/index.js", "utf8") + fs.readFileSync("server/data-routes.js", "utf8");
   const sw = fs.readFileSync("sw.js", "utf8");
 
   assert.match(index, /id="btn-knowledge"/);

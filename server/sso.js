@@ -1,6 +1,6 @@
 /**
  * 闲然导航 → 本机反代站 SSO。
- * Cookie `xianran_sso`（Domain=.xianran.de）= `<exp>.<uid>.<hmac_sha1_hex>`，
+ * Cookie `xianran_sso` = `<exp>.<uid>.<hmac_sha1_hex>`，
  * 与 OpenResty access.lua 共用同一 secret 文件。
  */
 import fs from "fs";
@@ -8,7 +8,15 @@ import path from "path";
 import crypto from "crypto";
 
 export const COOKIE_NAME = "xianran_sso";
-const DEFAULT_DOMAIN = ".xianran.de";
+function normalizeHost(value) {
+  const host = String(value || "").trim().toLowerCase().replace(/^\./, "");
+  return /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(host) ? host : "";
+}
+
+export function getSsoHosts(extraHosts = []) {
+  const configured = String(process.env.SSO_ALLOWED_HOSTS || "").split(",");
+  return [...new Set([...configured, process.env.SSO_COOKIE_DOMAIN, ...extraHosts].map(normalizeHost).filter(Boolean))];
+}
 
 export function loadOrCreateSecret(dataDir) {
   const fp = path.join(dataDir, "sso.secret");
@@ -51,8 +59,10 @@ export function verifyToken(secret, token) {
 }
 
 export function cookieHeader(token, { maxAgeSec, domain, clear } = {}) {
-  const d = domain || process.env.SSO_COOKIE_DOMAIN || DEFAULT_DOMAIN;
-  const base = `${COOKIE_NAME}=${clear ? "" : token}; Domain=${d}; Path=/; HttpOnly; Secure; SameSite=Lax`;
+  const d = domain ?? process.env.SSO_COOKIE_DOMAIN ?? "";
+  if (d && !normalizeHost(d)) throw new Error("SSO_COOKIE_DOMAIN 不合法");
+  const domainPart = d ? `; Domain=${d}` : "";
+  const base = `${COOKIE_NAME}=${clear ? "" : token}${domainPart}; Path=/; HttpOnly; Secure; SameSite=Lax`;
   if (clear) return `${base}; Max-Age=0`;
   const age = Math.max(60, Number(maxAgeSec) || 7 * 24 * 3600);
   return `${base}; Max-Age=${age}`;
@@ -76,7 +86,7 @@ export function isAllowedSsoTarget(url, extraHosts = []) {
     return false;
   }
   if (u.protocol !== "https:" && u.protocol !== "http:") return false;
+  if (u.username || u.password) return false;
   const h = u.hostname.toLowerCase();
-  if (h === "xianran.de" || h.endsWith(".xianran.de")) return true;
-  return extraHosts.some((x) => x && (h === x || h.endsWith("." + x)));
+  return getSsoHosts(extraHosts).some((x) => h === x || h.endsWith("." + x));
 }

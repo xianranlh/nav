@@ -40,6 +40,13 @@ test("pet preferences use v3 server-backed storage with safe legacy migration", 
   assert.equal(migrated.anchor.xRatio, 0.5);
   assert.equal(migrated.anchor.yRatio, 0.1);
   assert.equal(migrated.homeScale, "md");
+  assert.equal(migrated.scale, 1);
+  assert.equal(migrated.speech, true);
+  assert.equal(migrated.motion, true);
+  assert.equal(normalizeV3({ schemaVersion: 3, homeScale: "lg" }).scale, 1.25);
+  assert.equal(normalizeV3({ schemaVersion: 3, scale: 4, speechFrequency: "quiet" }).scale, 1.5);
+  assert.equal(normalizeV3({ schemaVersion: 3, speechFrequency: "quiet" }).speech, false);
+  assert.deepEqual(normalizeV3({ schemaVersion: 3, placement: { wide: { place: "floor", edge: "left", at: 2 }, narrow: { place: "nope" } } }).placement, { wide: { place: "floor", edge: "left", at: 1 } });
   assert.match(migrated._legacyDataUrl, /^data:image\/png/);
   assert.doesNotMatch(JSON.stringify(migrated), /data:image/);
 });
@@ -56,12 +63,15 @@ test("pet controls expose activity, size and position without relying on a conte
   assert.match(page, /id="chk-status-badge"/);
   assert.match(page, /id="pet-anchor-map"/);
   assert.match(page, /id="pet-quick-actions"/);
-  assert.match(page, /预览模式/);
+  assert.match(page, /id="pet-display-mode"/);
   assert.match(widget, /pet-companion-panel/);
   assert.match(widget, /companion-drag/);
   assert.match(widget, /aria-expanded="false"/);
   assert.match(widget, /pet-companion-restore/);
+  assert.match(widget, /收进星匣/);
   assert.match(widget, /SakuraKnowledgeUI\?\.openRecent/);
+  assert.match(page, /id="chk-motion"/);
+  assert.match(page, /type="range"/);
   assert.match(css, /\.pet-preferences\s*\{/);
   assert.match(css, /\.pet-portrait\s*\{/);
   assert.match(css, /\.pet-dashboard\s*\{/);
@@ -109,6 +119,8 @@ test("pet status bus honors priority and explicit events", () => {
       timer.fn();
     }
   }
+  assert.equal(bus.get().status, "error");
+  assert.equal(bus.acknowledge("ai"), true);
   assert.equal(bus.get().status, "syncing");
 
   const widget = fs.readFileSync("js/pet-widget.js", "utf8");
