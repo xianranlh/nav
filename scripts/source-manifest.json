@@ -163,6 +163,7 @@
   "styles/dialogs.css",
   "styles/knowledge.css",
   "styles/music-lyrics.css",
+  "styles/music-player.css",
   "styles/navigation-home.css",
   "styles/pet-studio.css",
   "styles/pet-widget.css",

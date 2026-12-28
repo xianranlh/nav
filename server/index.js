@@ -62,7 +62,7 @@ import {
 } from "./metadata.js";
 import { registerAIRoutes } from "./ai/routes.js";
 import { registerDataRoutes } from "./data-routes.js";
-import { registerMusicRoutes } from "./music-lx.js";
+import { registerMusicRoutes, disposeUserMusicRuntimes, disposeAllMusicRuntimes } from "./music-lx.js";
 import { warmGdTimeSync } from "./music-gd.js";
 import { KnowledgeService } from "./knowledge/indexer.js";
 import { registerKnowledgeRoutes } from "./knowledge/routes.js";
@@ -227,8 +227,14 @@ const aiService = registerAIRoutes(app, {
       quality: task.params.quality, client_id: asset.id, created_at: asset.createdAt, user_id: task.userId });
   },
 });
-process.once("SIGTERM", () => { aiService.close(); process.exit(0); });
-process.once("SIGINT", () => { aiService.close(); process.exit(0); });
+function gracefulShutdown() {
+  try { disposeAllMusicRuntimes(); } catch (_) {}
+  try { aiService.close(); } catch (_) {}
+  try { closeDatabase(); } catch (_) {}
+  process.exit(0);
+}
+process.once("SIGTERM", gracefulShutdown);
+process.once("SIGINT", gracefulShutdown);
 
 // ===================== 登录 / 会话 =====================
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;       // 7 天
@@ -380,10 +386,57 @@ app.delete("/api/users/:id", auth, adminOnly, (req, res) => {
     const fp = path.join(DATA_DIR, "media", "ai", path.basename(asset.filename));
     try { fs.unlinkSync(fp); removed++; } catch (_) {}
   }
+  // 清理该用户的音乐音源配置并释放对应 LX runtime
+  disposeUserMusicRuntimes(id);
+  const userMusicSourcesDir = path.join(DATA_DIR, "music-sources", String(id));
+  if (fs.existsSync(userMusicSourcesDir)) {
+    try { fs.rmSync(userMusicSourcesDir, { recursive: true, force: true }); } catch (_) {}
+  }
   res.json({ ok: true, removedFiles: removed });
 });
 
+const ALLOWED_MEDIA_EXTS = {
+  bg: new Set([".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".bmp", ".mp4", ".webm", ".mov", ".m4v"]),
+  music: new Set([".mp3", ".m4a", ".flac", ".wav", ".ogg", ".opus", ".aac", ".webm", ".mp4", ".wma"]),
+  lrc: new Set([".lrc", ".txt", ".srt", ".vtt"]),
+};
+
+const MEDIA_MIME_EXTS = {
+  "image/jpeg": ".jpg",
+  "image/png": ".png",
+  "image/webp": ".webp",
+  "image/gif": ".gif",
+  "image/avif": ".avif",
+  "image/bmp": ".bmp",
+  "video/mp4": ".mp4",
+  "video/webm": ".webm",
+  "video/quicktime": ".mov",
+  "audio/mpeg": ".mp3",
+  "audio/mp4": ".m4a",
+  "audio/x-m4a": ".m4a",
+  "audio/flac": ".flac",
+  "audio/wav": ".wav",
+  "audio/x-wav": ".wav",
+  "audio/ogg": ".ogg",
+  "audio/opus": ".opus",
+  "audio/aac": ".aac",
+  "audio/webm": ".webm",
+  "text/plain": ".lrc",
+  "text/vtt": ".vtt",
+};
+
+function resolveSafeMediaExt(cat, file) {
+  const allowed = ALLOWED_MEDIA_EXTS[cat] || null;
+  const rawExt = path.extname(file?.originalname || "").toLowerCase();
+  if (!allowed) return rawExt;
+  if (rawExt) return allowed.has(rawExt) ? rawExt : null;
+  const mime = String(file?.mimetype || "").split(";")[0].trim().toLowerCase();
+  const mapped = MEDIA_MIME_EXTS[mime] || "";
+  return mapped && allowed.has(mapped) ? mapped : null;
+}
+
 function makeUploader(cat) {
+  const allowed = ALLOWED_MEDIA_EXTS[cat] || null;
   return multer({
     storage: multer.diskStorage({
       destination: (_req, _file, cb) => {
@@ -393,12 +446,38 @@ function makeUploader(cat) {
         cb(null, mediaBase(cat));
       },
       filename: (_req, file, cb) => {
-        const ext = path.extname(file.originalname || "") || "";
-        cb(null, randomUUID() + ext);
+        const safeExt = resolveSafeMediaExt(cat, file) || "";
+        cb(null, randomUUID() + safeExt);
       },
     }),
+    fileFilter: (_req, file, cb) => {
+      if (!allowed) return cb(null, true);
+      const safeExt = resolveSafeMediaExt(cat, file);
+      if (!safeExt) {
+        const rawExt = path.extname(file?.originalname || "").toLowerCase();
+        const err = new Error(`不支持的文件类型 (${rawExt || file?.mimetype || "无扩展名"})`);
+        err.code = "INVALID_FILE_TYPE";
+        return cb(err);
+      }
+      return cb(null, true);
+    },
     limits: { fileSize: 80 * 1024 * 1024 },
   });
+}
+
+function handleSingleUpload(uploader) {
+  return (req, res, next) => {
+    uploader.single("file")(req, res, (err) => {
+      if (!err) return next();
+      if (err.code === "LIMIT_FILE_SIZE") {
+        return res.status(413).json({ error: "上传文件超过大小限制" });
+      }
+      if (err.code === "INVALID_FILE_TYPE") {
+        return res.status(415).json({ error: err.message });
+      }
+      return res.status(400).json({ error: String(err.message || "上传失败") });
+    });
+  };
 }
 
 const uploadBg = makeUploader("bg");
@@ -600,7 +679,7 @@ app.delete("/api/data/key/:key", auth, (req, res) => {
   }
 });
 
-app.post("/api/media/bg", auth, uploadBg.single("file"), (req, res) => {
+app.post("/api/media/bg", auth, handleSingleUpload(uploadBg), (req, res) => {
   if (!req.file) return res.status(400).json({ error: "无文件" });
   const fn = req.file.filename;
   try {
@@ -610,7 +689,7 @@ app.post("/api/media/bg", auth, uploadBg.single("file"), (req, res) => {
   return res.json({ ok: true, url, filename: fn, category: "bg" });
 });
 
-app.post("/api/media/music", auth, uploadMusic.single("file"), (req, res) => {
+app.post("/api/media/music", auth, handleSingleUpload(uploadMusic), (req, res) => {
   if (!req.file) return res.status(400).json({ error: "无文件" });
   const fn = req.file.filename;
   try {
@@ -620,7 +699,7 @@ app.post("/api/media/music", auth, uploadMusic.single("file"), (req, res) => {
   return res.json({ ok: true, url, filename: fn, category: "music" });
 });
 
-app.post("/api/media/lrc", auth, uploadLrc.single("file"), (req, res) => {
+app.post("/api/media/lrc", auth, handleSingleUpload(uploadLrc), (req, res) => {
   if (!req.file) return res.status(400).json({ error: "无文件" });
   const fn = req.file.filename;
   try {
@@ -669,6 +748,7 @@ function sendMedia(cat, req, res) {
   if (!filePath) return res.status(400).end();
   try {
     if (!fs.existsSync(filePath)) return res.status(404).end();
+    res.setHeader("X-Content-Type-Options", "nosniff");
     return res.sendFile(filePath, (err) => {
       if (err && !res.headersSent) res.status(500).end();
     });
@@ -730,11 +810,28 @@ app.get("/api/export", auth, adminOnly, (_req, res) => {
       }
     }
 
+    const musicSourcesRoot = path.join(DATA_DIR, "music-sources");
+    if (fs.existsSync(musicSourcesRoot)) {
+      for (const uid of fs.readdirSync(musicSourcesRoot)) {
+        const userDir = path.join(musicSourcesRoot, uid);
+        try {
+          if (!fs.statSync(userDir).isDirectory()) continue;
+          for (const name of fs.readdirSync(userDir)) {
+            const fp = path.join(userDir, name);
+            try {
+              if (!fs.statSync(fp).isFile()) continue;
+              zip.addLocalFile(fp, `music-sources/${uid}`, name);
+            } catch (_) {}
+          }
+        } catch (_) {}
+      }
+    }
+
     const manifest = {
       schema: "sakura-nav-backup@1",
       exportedAt: new Date().toISOString(),
       dataDir: DATA_DIR,
-      includes: ["sakura.db", "media/bg/*", "media/music/*", "media/lrc/*", "media/pet/*", "media/gallery/*", "media/ai/*"],
+      includes: ["sakura.db", "media/bg/*", "media/music/*", "media/lrc/*", "media/pet/*", "media/gallery/*", "media/ai/*", "music-sources/**"],
     };
     zip.addFile("manifest.json", Buffer.from(JSON.stringify(manifest, null, 2)));
 
@@ -774,6 +871,7 @@ app.post("/api/import", auth, adminOnly, importUpload.single("file"), (req, res)
   try {
     ensureDir();
     if (aiService.running.size || aiService.queue.size) return res.status(409).json({ error: "请先停止生成任务再导入备份" });
+    disposeAllMusicRuntimes();
     closeDatabase();
 
     const dbPath = getDbPath();
@@ -810,7 +908,7 @@ app.post("/api/import", auth, adminOnly, importUpload.single("file"), (req, res)
         fs.mkdirSync(dir, { recursive: true });
       }
     }
-    let restored = { bg: 0, music: 0, lrc: 0, pet: 0, gallery: 0, ai: 0 };
+    let restored = { bg: 0, music: 0, lrc: 0, pet: 0, gallery: 0, ai: 0, musicSources: 0 };
     for (const entry of entries) {
       const m = /^media\/(bg|music|lrc|pet|gallery|ai)\/(.+)$/.exec(entry.entryName);
       if (!m) continue;
@@ -822,8 +920,29 @@ app.post("/api/import", auth, adminOnly, importUpload.single("file"), (req, res)
       restored[cat]++;
     }
 
-    // 重新打开 DB
+    // 清空并恢复音乐音源目录（music-sources/**）
+    const musicSourcesRoot = path.resolve(DATA_DIR, "music-sources");
+    if (fs.existsSync(musicSourcesRoot)) {
+      try { fs.rmSync(musicSourcesRoot, { recursive: true, force: true }); } catch (_) {}
+    }
+    for (const entry of entries) {
+      if (entry.isDirectory) continue;
+      const mm = /^music-sources\/([a-zA-Z0-9_-]+)\/([a-zA-Z0-9_.-]+)$/.exec(entry.entryName);
+      if (!mm) continue;
+      const uid = mm[1];
+      const file = mm[2];
+      if (!file || file.includes("..")) continue;
+      const userDir = path.resolve(musicSourcesRoot, uid);
+      const outPath = path.resolve(userDir, file);
+      if (!outPath.startsWith(musicSourcesRoot + path.sep)) continue;
+      fs.mkdirSync(userDir, { recursive: true });
+      fs.writeFileSync(outPath, entry.getData());
+      restored.musicSources++;
+    }
+
+    // 重新打开 DB 并清空运行期音乐缓存与 LX runtime
     openDatabase(dataDir);
+    disposeAllMusicRuntimes();
     aiService.recover();
 
     try { fs.rmSync(rollbackDir, { recursive: true, force: true }); } catch (_) {}

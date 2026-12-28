@@ -123,6 +123,7 @@ export function openDatabase(dataDir, initialAdmin = {}) {
       expires_at INTEGER NOT NULL,
       PRIMARY KEY (user_id, track_key)
     );
+    CREATE INDEX IF NOT EXISTS idx_music_playback_matches_expires ON music_playback_matches(expires_at);
 
     -- ===== Obsidian 派生索引（可从 Vault 重建，不进入业务 bundle） =====
     CREATE TABLE IF NOT EXISTS obsidian_notes (
@@ -311,7 +312,12 @@ export const MusicLyricsStore = {
   get(userId, trackKey, channelId) {
     const row = db.prepare("SELECT payload FROM music_lyrics WHERE user_id = ? AND track_key = ? AND channel_id = ?")
       .get(userId, trackKey, channelId);
-    return row ? JSON.parse(row.payload) : null;
+    if (!row) return null;
+    try {
+      return JSON.parse(row.payload);
+    } catch (_) {
+      return null;
+    }
   },
   set(userId, trackKey, channelId, version) {
     if (!version?.lrc?.trim()) return;
@@ -323,14 +329,28 @@ export const MusicLyricsStore = {
 /** Keep validated catalog matches, while expiring playback URLs separately. */
 export const MusicPlaybackMatchStore = {
   get(userId, trackKey) {
+    const now = Date.now();
     const row = db.prepare("SELECT payload FROM music_playback_matches WHERE user_id = ? AND track_key = ? AND expires_at > ?")
-      .get(userId, trackKey, Date.now());
-    return row ? JSON.parse(row.payload) : null;
+      .get(userId, trackKey, now);
+    if (Math.random() < 0.05) {
+      try { db.prepare("DELETE FROM music_playback_matches WHERE expires_at <= ?").run(now); } catch (_) {}
+    }
+    if (!row) return null;
+    try {
+      return JSON.parse(row.payload);
+    } catch (_) {
+      try { db.prepare("DELETE FROM music_playback_matches WHERE user_id = ? AND track_key = ?").run(userId, trackKey); } catch (_) {}
+      return null;
+    }
   },
   set(userId, trackKey, match) {
     if (!match?.id || !match?.platform) return;
+    const now = Date.now();
     db.prepare("INSERT OR REPLACE INTO music_playback_matches (user_id, track_key, payload, expires_at) VALUES (?, ?, ?, ?)")
-      .run(userId, trackKey, JSON.stringify(match), Date.now() + 7 * 86400000);
+      .run(userId, trackKey, JSON.stringify(match), now + 7 * 86400000);
+    if (Math.random() < 0.05) {
+      try { db.prepare("DELETE FROM music_playback_matches WHERE expires_at <= ?").run(now); } catch (_) {}
+    }
   },
   delete(userId, trackKey) {
     db.prepare("DELETE FROM music_playback_matches WHERE user_id = ? AND track_key = ?").run(userId, trackKey);

@@ -19,6 +19,7 @@ export const GD_HOMEPAGE = "https://music.gdstudio.xyz/";
 const REQUEST_TIMEOUT_MS = 12000;
 const TIME_SYNC_TIMEOUT_MS = 1500;
 const TIME_SYNC_RETRY_MS = 60000;
+const TIME_SYNC_TTL_MS = 6 * 60 * 60 * 1000;
 const UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36";
 
@@ -46,6 +47,7 @@ const GD_PLATFORM_NAMES = {
 
 let timeDiff = 0;
 let timeSynced = false;
+let timeSyncedAt = 0;
 let timeSyncPromise = null;
 let timeSyncRetryAt = 0;
 
@@ -106,21 +108,36 @@ export function gdSourceRecord(enabled = true) {
   };
 }
 
-export function publicGdSource(enabled = true) {
+export function publicGdSource(enabled = true, health = null) {
   const rec = gdSourceRecord(enabled);
+  const h = health && typeof health === "object"
+    ? health
+    : { state: "ok", consecutiveFailures: 0, avgLatencyMs: 0, openUntil: 0, lastError: "" };
+  const cooling = h.state === "cooldown" || (Number(h.openUntil) || 0) > Date.now();
+  const status = !rec.enabled ? "disabled" : cooling ? "cooldown" : "ok";
   return {
     id: rec.id,
     name: rec.name,
     type: rec.type,
     enabled: rec.enabled,
     createdAt: rec.createdAt,
+    updatedAt: 0,
     description: rec.description,
     version: rec.version,
     author: rec.author,
     homepage: rec.homepage,
+    sourceUrl: "",
     apiBase: "",
     preset: "",
+    searchPath: "",
+    urlPath: "",
+    lyricPath: "",
     updateAlert: null,
+    expired: false,
+    expiryReason: "",
+    hasUpdate: false,
+    status,
+    health: h,
     builtin: true,
     platforms: rec.platforms,
   };
@@ -170,6 +187,7 @@ export function decodeGdResponseText(buf) {
 }
 
 async function fetchWithTimeout(url, init, timeoutMs) {
+  if (init?.signal?.aborted) throw init.signal.reason;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   const abort = () => ctrl.abort(init.signal.reason);
@@ -187,11 +205,13 @@ async function fetchWithTimeout(url, init, timeoutMs) {
 }
 
 async function syncServerTime() {
-  if (timeSynced) return;
-  if (!timeSyncPromise && Date.now() < timeSyncRetryAt) return;
+  const now = Date.now();
+  if (timeSynced && (now - timeSyncedAt) < TIME_SYNC_TTL_MS) return;
+  if (!timeSyncPromise && now < timeSyncRetryAt) return;
   if (!timeSyncPromise) {
     timeSyncPromise = (async () => {
       const started = Date.now();
+      let ok = false;
       try {
         const { response, body } = await fetchWithTimeout(GD_TIME_URL, {
           method: "GET",
@@ -202,11 +222,13 @@ async function syncServerTime() {
         if (response.ok && Number.isFinite(serverTime) && serverTime > 0) {
           timeDiff = serverTime * 1000 - (started + (Date.now() - started) / 2);
           timeSynced = true;
+          timeSyncedAt = Date.now();
+          ok = true;
         }
       } catch (_) {
-        /* 同步失败就用本地时间 */
+        /* 同步失败就沿用已有 timeDiff 或本地时间 */
       }
-      if (!timeSynced) timeSyncRetryAt = Date.now() + TIME_SYNC_RETRY_MS;
+      if (!ok) timeSyncRetryAt = Date.now() + TIME_SYNC_RETRY_MS;
     })().finally(() => { timeSyncPromise = null; });
   }
   return timeSyncPromise;
@@ -219,6 +241,7 @@ export function warmGdTimeSync() {
 export function resetGdTimeSync() {
   timeDiff = 0;
   timeSynced = false;
+  timeSyncedAt = 0;
   timeSyncPromise = null;
   timeSyncRetryAt = 0;
 }
@@ -247,9 +270,12 @@ export async function gdCall(params, signal) {
     ? (data.detail || data.error)
     : "";
   if (!response.ok || (typeof detail === "string" && detail)) {
-    const msg = typeof detail === "string" && detail ? detail : text.slice(0, 240);
+    const rawMsg = typeof detail === "string" && detail ? detail : text.slice(0, 240);
+    const msg = /^\s*(?:<!doctype|<html\b)/i.test(rawMsg)
+      ? `GD 接口暂时不可用 (HTTP ${response.status || 503})`
+      : rawMsg;
     const err = new Error(msg || ("GD 接口 HTTP " + response.status));
-    err.code = classifyGdFailure(response.status, msg);
+    err.code = classifyGdFailure(response.status, rawMsg);
     err.status = response.status;
     throw err;
   }
@@ -262,6 +288,14 @@ function pickId(track, key) {
   return track?.id == null ? "" : String(track.id).trim();
 }
 
+function pickHttpUrl(...vals) {
+  for (const v of vals) {
+    const s = typeof v === "string" ? v.trim() : "";
+    if (/^https?:\/\//i.test(s)) return s;
+  }
+  return "";
+}
+
 export function normalizeGdTrack(apiSource, track) {
   if (!track || typeof track !== "object" || Array.isArray(track)) return null;
   const id = pickId(track, "id");
@@ -269,6 +303,19 @@ export function normalizeGdTrack(apiSource, track) {
   if (!id || !name) return null;
   const artist = Array.isArray(track.artist) ? track.artist.filter(Boolean).join(" / ") : String(track.artist || "");
   const platform = fromGdApiSource(apiSource);
+  const picUrl = pickHttpUrl(track.picUrl, track.pic_url, track.pic, track.cover, track.img);
+  let qualityHint = "";
+  if (typeof track.qualityHint === "string" && track.qualityHint.trim()) {
+    qualityHint = track.qualityHint.trim();
+  } else if (typeof track.quality === "string" && track.quality.trim()) {
+    qualityHint = track.quality.trim();
+  } else if (Number(track.br) >= 740) {
+    qualityHint = "flac";
+  } else if (Number(track.br) >= 320) {
+    qualityHint = "320k";
+  } else if (gdCan(platform, "musicUrl")) {
+    qualityHint = "320k";
+  }
   return {
     platform,
     id,
@@ -276,10 +323,12 @@ export function normalizeGdTrack(apiSource, track) {
     artists: artist,
     album: typeof track.album === "string" ? track.album : "",
     durationMs: null,
+    picUrl,
+    qualityHint,
     extra: {
       urlId: pickId(track, "url_id"),
       lyricId: pickId(track, "lyric_id"),
-      picId: typeof track.pic_id === "string" ? track.pic_id.trim() : "",
+      picId: typeof track.pic_id === "string" ? track.pic_id.trim() : (track.pic_id != null ? String(track.pic_id).trim() : ""),
     },
   };
 }
@@ -329,4 +378,18 @@ export async function gdLyric(platform, id, extra = {}, signal) {
   }, signal);
   if (!data || typeof data !== "object" || Array.isArray(data)) return "";
   return data;
+}
+
+export async function gdPic(platform, picId, size = 300, signal) {
+  const id = String(picId || "").trim();
+  if (!id || !gdCan(platform, "pic")) return "";
+  const data = await gdCall({
+    types: "pic",
+    source: toGdApiSource(platform),
+    id,
+    size: String(Number(size) || 300),
+  }, signal);
+  if (typeof data === "string") return pickHttpUrl(data);
+  if (data && typeof data === "object") return pickHttpUrl(data.url, data.pic, data.picUrl);
+  return "";
 }

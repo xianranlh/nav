@@ -94,3 +94,14 @@ test('business revisions ignore object key order but preserve array order and ne
   reordered.nav.ids.reverse();
   assert.notEqual(bundleRevision(first), bundleRevision(reordered));
 });
+
+test('proxy-weakened W/"..." ETags are accepted for If-Match and _syncRevision', async t => {
+  const f = await fixture(t);
+  const empty = f.request('get');
+  const weak = 'W/' + empty.headers.ETag;
+  const save = f.request('put', { body: bundle(), revision: weak });
+  assert.equal(save.statusCode, 200);
+  const next = { ...bundle(), nav: { groups: [{ id: 'g1' }] }, _syncRevision: 'W/' + save.headers.ETag };
+  assert.equal(f.request('post', { body: next }).statusCode, 200);
+  assert.equal(f.request('put', { body: bundle(), revision: 'W/"bad"' }).statusCode, 428);
+});

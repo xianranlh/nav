@@ -1128,7 +1128,7 @@ body[data-edit="1"] .card .del {
   padding: 10px 20px;
   border-radius: 999px;
   font-size: 13px;
-  z-index: 1000;
+  z-index: 2400;
   opacity: 0;
   transition: 0.3s;
   pointer-events: none;
@@ -3587,7 +3587,6 @@ html[data-visual-theme="paper"] .music-fab {
     rgba(255, 255, 255, 0.3) calc(var(--val, 0) * 1%),
     rgba(255, 255, 255, 0.3) 100%);
 }
-[data-theme="dark"] .music-progress { background: rgba(255, 255, 255, 0.1); }
 .music-progress::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
@@ -4727,7 +4726,8 @@ html[data-hero-mode="hidden"] .header-bar .clock {
 [data-theme="dark"] .provider-proxy-row {
   background: rgba(255,255,255,0.04);
   border-color: rgba(255,255,255,0.08);
-} 比这条更具体，会把
+}
+/* 避免弹窗通用 input 选择器比这条更具体，把
    checkbox 撑成全宽，挤掉右边的说明文字。 */
 .provider-proxy-row > input[type="checkbox"] {
   flex: 0 0 16px !important;
@@ -7724,7 +7724,6 @@ body.has-offline-banner #ai-panel { top: 56px; }
 }
 .music-progress {
   height: 5px;
-  background: rgba(var(--accent-rgb), 0.16);
 }
 .music-progress::-webkit-slider-thumb {
   width: 13px;

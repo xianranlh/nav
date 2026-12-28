@@ -4,7 +4,7 @@
  *   - favicon 图标（跨域）：cache-first，命中即返回，失败回网络
  *   - 其它（API、壁纸图等）：network-first，失败回缓存
  */
-const VERSION = "20261112-sync";
+const VERSION = "20261228-music-pro-2";
 const CORE_CACHE = `sakura-nav-core-${VERSION}`;
 const RUNTIME_CACHE = `sakura-nav-runtime-${VERSION}`;
 
@@ -19,18 +19,19 @@ const LOCAL_SITE_ICON_FILES = [
 const CORE_FILES = [
   "./styles/sync-status.css?v=20261103-sync",
   "./js/sakura-remote.js?v=20261112-sync",
-  "./styles/navigation-home.css?v=20261023-nav-first",
-  "./js/ui/navigation-home.ui.js?v=20261023-nav-first",
+  "./styles/navigation-home.css?v=20261228-music-pro-2",
+  "./js/ui/navigation-home.ui.js?v=20261228-music-pro-2",
   "./",
   "./index.html",
   "./pet.html",
   "./styles/pet-studio.css?v=20261105-pom-pom",
   "./js/pet-companion.js?v=20261105-pom-pom",
-  "./styles.css?v=20260922-search",
+  "./styles.css?v=20261228-music-pro-2",
   "./styles/theme-tokens.css?v=20260921-unified2",
   "./styles/knowledge.css?v=20260907",
   "./styles/unified.css?v=20260922-search",
-  "./styles/music-lyrics.css?v=20261009-lyrics",
+  "./styles/music-lyrics.css?v=20261228-music-pro-2",
+  "./styles/music-player.css?v=20261228-music-pro-2",
   "./styles/priority-matrix.css?v=20261023-quadrants",
   "./js/priority-matrix.js?v=20261023-quadrants",
   "./js/ui/priority-matrix.ui.js?v=20261023-nav-first",
@@ -43,7 +44,7 @@ const CORE_FILES = [
   "./themes/dark-minimal.css",
   "./themes/paper.css",
   "./themes/xuanbird.css?v=20260916",
-  "./themes/liquid-glass.css?v=20260922-search",
+  "./themes/liquid-glass.css?v=20261228-music-pro-2",
   "./styles/astral-ui.css?v=20260922-search",
   "./js/astral-icons.js?v=20260922-navbtn",
   "./js/homepage-theme.js?v=20260916-glass",

@@ -16,7 +16,7 @@
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#0b1f42" />
   <link rel="stylesheet" href="styles/theme-tokens.css?v=20260921-unified2" />
-  <link rel="stylesheet" href="styles.css?v=20260922-search" />
+  <link rel="stylesheet" href="styles.css?v=20261228-music-pro-2" />
   <link rel="stylesheet" href="styles/dialogs.css?v=20260921-unified2" />
   <link rel="stylesheet" href="styles/ai-chat.css?v=20260907d" />
   <link rel="stylesheet" href="themes/sakura.css" />
@@ -27,14 +27,15 @@
   <link rel="stylesheet" href="styles/knowledge.css?v=20260907" />
   <link rel="stylesheet" href="styles/pet-widget.css?v=20261105-pom-pom" />
   <link rel="stylesheet" href="styles/unified.css?v=20260922-search" />
-  <link rel="stylesheet" href="styles/music-lyrics.css?v=20261009-lyrics" />
+  <link rel="stylesheet" href="styles/music-lyrics.css?v=20261228-music-pro-2" />
+  <link rel="stylesheet" href="styles/music-player.css?v=20261228-music-pro-2" />
   <link rel="stylesheet" href="styles/ai-workspace.css?v=20260921-unified2" />
   <link rel="stylesheet" href="styles/ai-conversation.css?v=20260921-unified2" />
   <link rel="stylesheet" href="themes/xuanbird.css?v=20260916" />
-  <link rel="stylesheet" href="themes/liquid-glass.css?v=20260922-search" />
+  <link rel="stylesheet" href="themes/liquid-glass.css?v=20261228-music-pro-2" />
   <link rel="stylesheet" href="styles/priority-matrix.css?v=20261023-quadrants" />
   <link rel="stylesheet" href="styles/search-fields.css?v=20261009-search" />
-  <link rel="stylesheet" href="styles/navigation-home.css?v=20261023-nav-first" />
+  <link rel="stylesheet" href="styles/navigation-home.css?v=20261228-music-pro-2" />
   <link rel="stylesheet" href="styles/sync-status.css?v=20261103-sync" />
 </head>
 <body class="pre-auth">
@@ -814,7 +815,10 @@
   <aside id="music-panel" class="music-panel glass" role="dialog" aria-label="音乐播放器" hidden>
     <header class="music-head">
       <div class="music-head-left">
-        <span class="music-logo ui-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>
+        <div class="music-cover-wrap">
+          <img id="music-cover" class="music-cover" alt="" hidden />
+          <span class="music-logo ui-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>
+        </div>
         <div class="music-head-title">
           <div id="music-title" class="music-title">— 没有歌曲 —</div>
           <div id="music-meta" class="music-meta">导入音乐（Docker 下会持久化到服务器）</div>
@@ -827,7 +831,7 @@
         <button type="button" class="icon-btn small music-tool" id="music-add-url" aria-label="添加在线 URL" data-tip="添加在线音乐链接"><span class="ui-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></span></button>
         <button type="button" class="icon-btn small music-tool" id="music-clear" aria-label="清空播放列表" data-tip="清空播放列表"><span class="ui-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg></span></button>
         <button type="button" class="icon-btn small music-tool music-close-btn" id="music-close" aria-label="关闭音乐面板" data-tip="关闭音乐面板"><span class="ui-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></button>
-        <input type="file" id="music-file-input" accept="audio/*,.lrc,.mp3,.m4a,.flac,.wav,.ogg,.aac,.opus,.aimppl,.aimppl4,.m3u,.m3u8,.pls" multiple hidden />
+        <input type="file" id="music-file-input" accept="audio/*,.lrc,.mp3,.m4a,.flac,.wav,.ogg,.aac,.opus,.aimppl,.aimppl4,.m3u,.m3u8,.pls,.json" multiple hidden />
       </div>
     </header>
 
@@ -837,6 +841,17 @@
         <option value="auto">自动选择</option>
       </select>
       <button type="button" class="chip" id="music-lyric-refresh" disabled>重新获取</button>
+      <div class="music-lyric-actions" role="toolbar" aria-label="歌词操作">
+        <button type="button" class="chip music-lyric-act" id="music-lyric-bilingual" aria-pressed="true" aria-label="切换双语译文" data-tip="双语译文">译</button>
+        <span class="music-lyric-offset" role="group" aria-label="歌词时间偏移">
+          <button type="button" class="music-lyric-offset-btn" id="music-lyric-offset-minus" aria-label="歌词提前 0.5 秒" data-tip="歌词提前 0.5s">−0.5s</button>
+          <button type="button" class="music-lyric-offset-val" id="music-lyric-offset-val" aria-label="当前歌词偏移（点击归零）" data-tip="点击重置偏移">0.0s</button>
+          <button type="button" class="music-lyric-offset-btn" id="music-lyric-offset-plus" aria-label="歌词延后 0.5 秒" data-tip="歌词延后 0.5s">+0.5s</button>
+        </span>
+        <button type="button" class="chip music-lyric-act" id="music-lyric-edit" aria-label="编辑当前歌词" data-tip="编辑歌词">编辑</button>
+        <button type="button" class="chip music-lyric-act" id="music-lyric-export" aria-label="导出 LRC 歌词" data-tip="导出 LRC">导出</button>
+        <button type="button" class="chip music-lyric-act music-stage-expand-btn" id="music-stage-expand" aria-pressed="false" aria-label="展开歌词舞台" data-tip="展开/收起歌词">展开歌词</button>
+      </div>
       <span id="music-lyric-status" class="music-lyric-status" role="status" aria-live="polite">获取后自动保存，可切换渠道</span>
     </div>
 
@@ -845,12 +860,16 @@
       <div class="music-lyrics" id="music-lyrics">
         <div class="lyric-empty">导入歌曲后，这里将显示歌词</div>
       </div>
+      <button type="button" id="music-lyric-back" class="music-lyric-back" hidden>回到当前句</button>
     </div>
 
     <div class="music-controls">
       <div class="music-progress-row">
         <span id="music-time-cur" class="music-time">00:00</span>
-        <input id="music-progress" class="music-progress" type="range" min="0" max="1000" value="0" step="1" aria-label="播放进度" />
+        <div class="music-progress-wrap">
+          <input id="music-progress" class="music-progress" type="range" min="0" max="1000" value="0" step="1" aria-label="播放进度" />
+          <span id="music-progress-tip" class="music-progress-tip" aria-hidden="true" hidden>00:00</span>
+        </div>
         <span id="music-time-dur" class="music-time">00:00</span>
       </div>
       <div class="music-buttons">
@@ -859,11 +878,17 @@
         <button type="button" class="music-btn primary" id="music-play" aria-label="播放/暂停" data-tip="播放 / 暂停"><span class="ui-ico" data-ico="play" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="8 5 19 12 8 19 8 5"/></svg></span></button>
         <button type="button" class="music-btn" id="music-next" aria-label="下一首" data-tip="下一首"><span class="ui-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg></span></button>
         <button type="button" class="music-btn" id="music-loop" data-mode="all" aria-label="循环模式" data-tip="循环模式"><span class="ui-ico" data-ico="loop" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg></span></button>
+      </div>
+      <div class="music-subcontrols">
         <div class="music-volume-wrap">
           <button type="button" class="music-vol-btn" id="music-mute" aria-label="静音" data-tip="静音" aria-pressed="false">
             <span class="ui-ico music-vol-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg></span>
           </button>
           <input type="range" id="music-volume" class="music-volume" min="0" max="1" step="0.01" value="0.75" aria-label="音量" />
+        </div>
+        <div class="music-util-btns">
+          <button type="button" class="music-util-btn" id="music-speed" aria-label="播放倍速" data-tip="播放倍速">1×</button>
+          <button type="button" class="music-util-btn" id="music-sleep" aria-label="定时关闭" data-tip="定时关闭">定时</button>
         </div>
       </div>
     </div>
@@ -871,8 +896,14 @@
     <div class="music-playlist">
       <header class="music-pl-head">
         <h4>播放列表 <span id="music-list-count" class="music-list-count"></span></h4>
-        <span class="hint music-pl-hint">拖拽音频或 AIMP / M3U 播放列表也可导入</span>
+        <div class="music-pl-tools">
+          <button type="button" class="music-pl-btn" id="music-pl-import" aria-label="导入播放列表" data-tip="导入列表">导入列表</button>
+          <button type="button" class="music-pl-btn" id="music-pl-export" aria-label="导出播放列表" data-tip="导出播放列表">导出</button>
+        </div>
       </header>
+      <div class="music-pl-filter-row" id="music-pl-filter-wrap" hidden>
+        <input type="search" id="music-list-filter" class="music-list-filter" placeholder="筛选歌名或歌手…" autocomplete="off" inputmode="search" aria-label="筛选播放列表" />
+      </div>
       <ul id="music-list" class="music-list"></ul>
     </div>
   </aside>
@@ -894,6 +925,9 @@
         <div class="mlx-search-row">
           <div class="nav-search" data-search-field>
             <input id="mlx-q" name="q" type="search" placeholder="搜索歌名或歌手…" autocomplete="off" inputmode="search" spellcheck="false">
+            <button type="button" id="mlx-q-clear" class="mlx-q-clear" hidden aria-label="清空搜索词">
+              <span class="ui-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span>
+            </button>
             <button type="submit" class="nav-search__submit" id="mlx-search-btn">搜索</button>
           </div>
         </div>
@@ -907,6 +941,7 @@
             </select>
           </label>
         </div>
+        <div id="mlx-history" class="mlx-history" hidden aria-label="搜索历史"></div>
       </div>
       <div class="mlx-banner" id="mlx-banner" hidden>
         <p>内置音源已停用。去音源页重新启用 GD 音乐台，或导入洛雪脚本。</p>
@@ -931,11 +966,16 @@
         </button>
       </header>
       <div class="dialog-body mlx-src-body">
+        <div id="mlx-src-feedback" class="mlx-src-feedback" role="alert" hidden></div>
         <p class="hint">已内置 TuneFree 同款 <b>GD 音乐台</b> 与网易 / QQ / 酷我解析。也可再导入洛雪 <code>.js</code> 或 HTTP API。</p>
 
         <section class="mlx-sec-block">
-          <h4 class="mlx-sec">已接入</h4>
+          <div class="mlx-sec-head">
+            <h4 class="mlx-sec">已接入</h4>
+            <button type="button" class="mini-btn" id="mlx-probe-all">全部测试</button>
+          </div>
           <ul id="mlx-source-list" class="mlx-source-list"></ul>
+          <input type="file" id="mlx-replace-script-file" accept=".js,text/javascript,application/javascript" hidden />
         </section>
 
         <section class="mlx-sec-block">
@@ -966,7 +1006,24 @@
               <input id="mlx-api-base" name="apiBase" type="url" placeholder="https://api.example.com…" autocomplete="off" inputmode="url" spellcheck="false">
             </label>
           </div>
-          <button type="button" class="btn-primary" id="mlx-import-api">接入这个 API</button>
+          <details class="mlx-api-advanced">
+            <summary>高级路径模板（可选）</summary>
+            <div class="mlx-api-advanced-body">
+              <label class="mlx-field" for="mlx-api-search-path">搜索路径模板
+                <input id="mlx-api-search-path" name="apiSearchPath" placeholder="/search?q={q}&source={source}&page={page}…" autocomplete="off" spellcheck="false" />
+              </label>
+              <label class="mlx-field" for="mlx-api-url-path">直链路径模板
+                <input id="mlx-api-url-path" name="apiUrlPath" placeholder="/url/{source}/{id}/{quality}…" autocomplete="off" spellcheck="false" />
+              </label>
+              <label class="mlx-field" for="mlx-api-lyric-path">歌词路径模板
+                <input id="mlx-api-lyric-path" name="apiLyricPath" placeholder="/lrc/{source}/{id}…" autocomplete="off" spellcheck="false" />
+              </label>
+            </div>
+          </details>
+          <div class="mlx-api-actions">
+            <button type="button" class="btn-primary" id="mlx-import-api">接入这个 API</button>
+            <button type="button" class="btn-secondary" id="mlx-api-cancel-edit" hidden>取消编辑</button>
+          </div>
         </section>
 
         <section class="mlx-sec-block">
@@ -983,23 +1040,51 @@
   </dialog>
 
   <!-- 音乐 · 在线导入 -->
-  <dialog aria-modal="true" id="dialog-music-url" class="glass-dialog">
-    <form method="dialog" id="form-music-url" data-guard-unsaved>
-      <h3>🌐 在线导入音乐</h3>
-      <label>音频直链 URL
-        <input name="url" type="url" required
-          placeholder="https://example.com/song.mp3（支持 mp3 / m4a / aac / ogg / wav / flac）" autocomplete="url" inputmode="url">
-      </label>
-      <label>显示名称（可选）
-        <input name="name" maxlength="120" placeholder="留空将取文件名" autocomplete="off">
-      </label>
-      <label>歌词 LRC 文本（可选，直接粘贴）
-        <textarea name="lrc" rows="3" placeholder="[00:12.00]第一行歌词&#10;[00:15.00]第二行歌词" autocomplete="off"></textarea>
-      </label>
-      <p class="hint">
-        · 远程 URL 需音频服务器允许跨域播放（CORS），否则浏览器可能无法缓冲。<br>
-        · 直链 .mp3 / .m4a 等若可直连即可播放。
-      </p>
+  <dialog aria-modal="true" id="dialog-music-url" class="glass-dialog music-url-dialog" data-backdrop-close>
+    <form method="dialog" id="form-music-url" class="dialog-form" data-guard-unsaved>
+      <header class="dialog-header">
+        <h3>在线导入音乐</h3>
+        <button type="button" class="icon-btn small" data-close aria-label="关闭" data-tip="关闭">
+          <span class="ui-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span>
+        </button>
+      </header>
+      <div class="dialog-body music-url-body">
+        <div class="music-url-tabs" role="tablist" aria-label="导入方式">
+          <button type="button" class="music-url-tab is-active" id="music-url-tab-single" data-mode="single" role="tab" aria-selected="true" aria-controls="music-url-pane-single">单条</button>
+          <button type="button" class="music-url-tab" id="music-url-tab-batch" data-mode="batch" role="tab" aria-selected="false" aria-controls="music-url-pane-batch">批量粘贴</button>
+        </div>
+        <div id="music-url-pane-single" class="music-url-pane" data-pane="single" role="tabpanel">
+          <label class="mlx-field" for="music-url-input">音频直链 URL
+            <input id="music-url-input" name="url" type="url" required placeholder="https://example.com/song.mp3（支持 mp3 / m4a / aac / ogg / wav / flac）" autocomplete="url" inputmode="url" />
+          </label>
+          <div class="music-url-meta-grid">
+            <label class="mlx-field" for="music-url-name">显示名称（可选）
+              <input id="music-url-name" name="name" maxlength="120" placeholder="留空将取文件名" autocomplete="off" />
+            </label>
+            <label class="mlx-field" for="music-url-artists">歌手（可选）
+              <input id="music-url-artists" name="artists" maxlength="120" placeholder="歌手名…" autocomplete="off" />
+            </label>
+            <label class="mlx-field" for="music-url-album">专辑（可选）
+              <input id="music-url-album" name="album" maxlength="120" placeholder="专辑名…" autocomplete="off" />
+            </label>
+            <label class="mlx-field" for="music-url-cover">封面 URL（可选）
+              <input id="music-url-cover" name="cover" type="url" placeholder="https://example.com/cover.jpg…" autocomplete="off" inputmode="url" />
+            </label>
+          </div>
+          <label class="mlx-field" for="music-url-lrc">歌词 LRC 文本（可选，直接粘贴）
+            <textarea id="music-url-lrc" name="lrc" rows="3" placeholder="[00:12.00]第一行歌词&#10;[00:15.00]第二行歌词" autocomplete="off"></textarea>
+          </label>
+        </div>
+        <div id="music-url-pane-batch" class="music-url-pane" data-pane="batch" role="tabpanel" hidden>
+          <label class="mlx-field" for="music-url-batch">批量直链（每行一条，支持直链或「歌名 | 链接」「歌名 | 歌手 | 链接」）
+            <textarea id="music-url-batch" name="batch" rows="7" spellcheck="false" placeholder="https://example.com/song1.mp3&#10;晴天 | 周杰伦 | https://example.com/song2.mp3" autocomplete="off"></textarea>
+          </label>
+        </div>
+        <p class="hint">
+          · 远程 URL 需音频服务器允许跨域播放（CORS），否则浏览器可能无法缓冲。<br />
+          · 直链 .mp3 / .m4a / .flac 等若可直连即可播放。
+        </p>
+      </div>
       <div class="dialog-actions">
         <button value="cancel" type="button" class="btn-secondary" data-close>取消</button>
         <button value="ok" type="submit" class="btn-primary">添加到播放列表</button>
@@ -1008,20 +1093,35 @@
   </dialog>
 
   <!-- 音乐 · 粘贴 / 文件绑定 LRC -->
-  <dialog aria-modal="true" id="dialog-music-lrc" class="glass-dialog">
-    <form id="form-music-lrc" data-guard-unsaved>
-      <h3>📝 绑定歌词</h3>
-      <p class="hint">
-        直接粘贴带时间轴的 LRC（如 <code>[00:09.360]</code> 一行一句），或点「从文件」选择 <code>.lrc</code> 后再点「应用」。
-      </p>
-      <label>LRC 文本
-        <textarea name="lrc" rows="14" spellcheck="false"
-          placeholder="[00:09.360]第一行&#10;[00:10.410]第二行" autocomplete="off"></textarea>
-      </label>
-      <input type="file" id="music-lrc-file-input" accept=".lrc,text/plain" hidden />
+  <dialog aria-modal="true" id="dialog-music-lrc" class="glass-dialog music-lrc-dialog" data-backdrop-close>
+    <form id="form-music-lrc" class="dialog-form" data-guard-unsaved>
+      <header class="dialog-header">
+        <div class="music-lrc-head-copy">
+          <h3 id="music-lrc-title">绑定歌词</h3>
+          <p id="music-lrc-meta" class="music-lrc-meta" role="status" aria-live="polite">支持带时间轴的 LRC 或纯文本</p>
+        </div>
+        <button type="button" class="icon-btn small" data-close aria-label="关闭" data-tip="关闭">
+          <span class="ui-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span>
+        </button>
+      </header>
+      <div class="dialog-body music-lrc-body">
+        <p class="hint">
+          直接粘贴带时间轴的 LRC（如 <code>[00:09.360]</code> 一行一句），或点「从文件」选择 <code>.lrc</code> 后再点「应用」。
+        </p>
+        <div class="music-lrc-toolbar">
+          <button type="button" class="mini-btn" id="music-lrc-apply-offset" hidden>写入当前偏移</button>
+          <button type="button" class="mini-btn" id="music-lrc-copy">复制</button>
+          <button type="button" class="mini-btn" id="music-lrc-clear">清空</button>
+        </div>
+        <label class="mlx-field" for="music-lrc-input">LRC 文本
+          <textarea id="music-lrc-input" name="lrc" rows="13" spellcheck="false" placeholder="[00:09.360]第一行&#10;[00:10.410]第二行" autocomplete="off"></textarea>
+        </label>
+        <input type="file" id="music-lrc-file-input" accept=".lrc,text/plain" hidden />
+      </div>
       <div class="dialog-actions">
+        <button type="button" class="btn-secondary" id="music-lrc-from-file">从文件…</button>
+        <span class="music-lrc-actions-spacer" aria-hidden="true"></span>
         <button type="button" class="btn-secondary" data-close>取消</button>
-        <button type="button" class="btn-secondary" id="music-lrc-from-file">📄 从文件…</button>
         <button type="submit" class="btn-primary">应用</button>
       </div>
     </form>
@@ -2035,8 +2135,8 @@
   <script src="js/idb.js"></script>
   <script src="js/archive.js"></script>
   <script src="js/image-editor.js"></script>
-  <script src="js/music.js?v=20261009-search"></script>
-  <script src="js/music-lx.js?v=20261009-search"></script>
+  <script src="js/music.js?v=20261228-music-pro-2"></script>
+  <script src="js/music-lx.js?v=20261228-music-pro-2"></script>
   <script src="js/storage-inspector.js"></script>
   <!-- 首页漫游小宠物（开关见 pet.html） -->
   <script src="js/pet-config.js?v=20261105-pom-pom"></script>
@@ -2058,10 +2158,10 @@
   <script src="js/ui/todo.ui.js?v=20261023-quadrants"></script>
   <script src="js/ui/calendar.ui.js?v=20261023-quadrants"></script>
   <script src="js/ui/priority-matrix.ui.js?v=20261023-nav-first"></script>
-  <script src="js/ui/navigation-home.ui.js?v=20261023-nav-first"></script>
+  <script src="js/ui/navigation-home.ui.js?v=20261228-music-pro-2"></script>
   <script src="js/ui/weather.ui.js?v=v1.24.4"></script>
   <script src="js/ui/sync.ui.js?v=v1.24.4"></script>
   <script src="js/ui/misc.ui.js?v=20261023-nav-first"></script>
-  <script src="js/app.js?v=20261112-sync"></script>
+  <script src="js/app.js?v=20261228-music-pro-2"></script>
 </body>
 </html>

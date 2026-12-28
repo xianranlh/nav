@@ -24,7 +24,8 @@ export function registerDataRoutes(app, { auth, getBundle, setBundle }) {
         typeof body.schema !== 'string' || !/^sakura-nav@\d+$/.test(body.schema)) {
       return res.status(400).json({ error: '请求体须为有效的导航数据对象' });
     }
-    const expected = req.get('If-Match') || body._syncRevision;
+    const rawExpected = req.get('If-Match') || body._syncRevision;
+    const expected = typeof rawExpected === 'string' ? rawExpected.trim().replace(/^W\//, '') : null;
     if (typeof expected !== 'string' || !/^"[a-f0-9]{64}"$/.test(expected)) {
       return res.status(428).json({ code: 'SYNC_VERSION_REQUIRED', error: '页面版本已过期，请备份本页后重新加载' });
     }

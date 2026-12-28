@@ -49,27 +49,59 @@ export function nativeSourceRecord(enabled = true) {
   };
 }
 
-export function publicNativeSource(enabled = true) {
+export function publicNativeSource(enabled = true, health = null) {
   const rec = nativeSourceRecord(enabled);
+  const h = health && typeof health === "object"
+    ? health
+    : { state: "ok", consecutiveFailures: 0, avgLatencyMs: 0, openUntil: 0, lastError: "" };
+  const cooling = h.state === "cooldown" || (Number(h.openUntil) || 0) > Date.now();
+  const status = !rec.enabled ? "disabled" : cooling ? "cooldown" : "ok";
   return {
     id: rec.id,
     name: rec.name,
     type: rec.type,
     enabled: rec.enabled,
     createdAt: rec.createdAt,
+    updatedAt: 0,
     description: rec.description,
     version: rec.version,
     author: rec.author,
     homepage: rec.homepage,
+    sourceUrl: "",
     apiBase: "",
     preset: "",
+    searchPath: "",
+    urlPath: "",
+    lyricPath: "",
     updateAlert: null,
+    expired: false,
+    expiryReason: "",
+    hasUpdate: false,
+    status,
+    health: h,
     builtin: true,
     platforms: rec.platforms,
   };
 }
 
+function assertNativeHttpOk(status, label) {
+  const code = Number(status) || 0;
+  if (code === 429) {
+    const err = new Error(`${label}接口限流 (HTTP 429)`);
+    err.code = "RATE_LIMIT";
+    err.status = 429;
+    throw err;
+  }
+  if (code === 403 || code >= 500) {
+    const err = new Error(`${label}接口不可用 (HTTP ${code})`);
+    err.code = "UNAVAILABLE";
+    err.status = code;
+    throw err;
+  }
+}
+
 async function fetchText(url, { method = "GET", headers = {}, body, timeoutMs = TIMEOUT_MS, signal } = {}) {
+  if (signal?.aborted) throw signal.reason;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   const abort = () => ctrl.abort(signal.reason);
@@ -102,6 +134,7 @@ export function parseNeteaseUrl(data) {
   if (!url) {
     const err = new Error("VIP/Copyright protected content");
     err.code = "VIP";
+    err.terminal = true;
     throw err;
   }
   return url;
@@ -126,12 +159,13 @@ export function encryptNeteaseParams(songId, quality) {
 
 async function neteaseUrl(id, quality, signal) {
   const params = encryptNeteaseParams(id, quality);
-  const { text } = await fetchText(EAPI_URL, {
+  const { status, text } = await fetchText(EAPI_URL, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded", cookie: "os=pc;" },
     body: "params=" + params,
     signal,
   });
+  assertNativeHttpOk(status, "网易");
   let data;
   try { data = JSON.parse(text); } catch (_) { throw new Error("网易解析响应异常"); }
   return parseNeteaseUrl(data);
@@ -175,13 +209,22 @@ async function qqUrl(id, quality, signal) {
     },
   });
   const url = QQ_URL + "?data=" + encodeURIComponent(payload);
-  const { text } = await fetchText(url, {
+  const { status, text } = await fetchText(url, {
     headers: { origin: "https://y.qq.com", referer: "https://y.qq.com/portal/search.html" },
     signal,
   });
+  assertNativeHttpOk(status, "QQ");
   let data;
   try { data = JSON.parse(text); } catch (_) { throw new Error("QQ 解析响应异常"); }
-  return parseQqVkey(data);
+  try {
+    return parseQqVkey(data);
+  } catch (e) {
+    if (e?.code === "VIP") {
+      if (quality === "128k") e.terminal = true;
+      else e.downgradeTo = "128k";
+    }
+    throw e;
+  }
 }
 
 /* ---- 酷我 DES-like，表格与 TuneFree kuwo.rs 一致 ---- */
@@ -308,18 +351,37 @@ async function kuwoUrl(id, quality, signal) {
   const [br, format] = kuwoBr(quality);
   const params = `type=convert_url&br=${br}&format=${format}&sig=0&rid=${rid}&network=wifi&response=url&prod=kwplayer_ar_10.3.3.0`;
   const q = kuwoEncrypt(params).toString("base64");
-  const { text, ok } = await fetchText(KUWO_MOBI + q, {
+  const { status, text, ok } = await fetchText(KUWO_MOBI + q, {
     headers: { "user-agent": UA_MOBILE, referer: "http://kuwo.cn/" },
     signal,
   });
-  if (!ok && !text) throw new Error("酷我接口不可用");
+  assertNativeHttpOk(status, "酷我");
+  if (!ok && !text) {
+    const err = new Error("酷我接口不可用");
+    err.code = "UNAVAILABLE";
+    throw err;
+  }
   try {
     return parseKuwoUrl(text);
   } catch (e) {
     if (signal?.aborted) throw signal.reason;
+    if (e?.code === "VIP") {
+      if (quality === "128k") e.terminal = true;
+      else e.downgradeTo = "128k";
+      throw e;
+    }
     const alt = `https://antiserver.kuwo.cn/anti.s?type=convert_url3&rid=${encodeURIComponent(rid)}&format=${format}&response=url&httpsStatus=1`;
     const second = await fetchText(alt, { headers: { referer: "https://www.kuwo.cn/" }, signal });
-    return parseKuwoUrl(second.text);
+    assertNativeHttpOk(second.status, "酷我");
+    try {
+      return parseKuwoUrl(second.text);
+    } catch (e2) {
+      if (e2?.code === "VIP") {
+        if (quality === "128k") e2.terminal = true;
+        else e2.downgradeTo = "128k";
+      }
+      throw e2;
+    }
   }
 }
 
