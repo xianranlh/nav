@@ -399,6 +399,20 @@
       return layout;
     }
 
+    let resizeQueued = false;
+    function scheduleWingSync() {
+      if (resizeQueued) return;
+      if (typeof requestAnimationFrame === "function") {
+        resizeQueued = true;
+        requestAnimationFrame(() => {
+          resizeQueued = false;
+          syncWings();
+        });
+      } else {
+        syncWings();
+      }
+    }
+
     window.addEventListener("music:visibility", event => {
       const claimLast = event?.detail?.open === true && (!event?.detail?.reason || event.detail.reason === "open");
       syncWings(claimLast ? "music" : undefined);
@@ -407,7 +421,8 @@
       const claimLast = event?.detail?.open === true && (!event?.detail?.reason || event.detail.reason === "open");
       syncWings(claimLast ? "ai" : undefined);
     });
-    window.addEventListener("resize", () => syncWings());
+    window.addEventListener("resize", scheduleWingSync, { passive: true });
+    window.addEventListener("orientationchange", scheduleWingSync, { passive: true });
     window.addEventListener("priority-matrix:updated", () => syncSecondaryLayout());
 
     if (typeof MutationObserver === "function") {

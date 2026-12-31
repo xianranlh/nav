@@ -435,6 +435,28 @@
     }, 0);
   }
 
+  const isTouchPrimaryDevice = () =>
+    Boolean(typeof window.matchMedia === "function" && window.matchMedia("(hover: none) and (pointer: coarse)").matches);
+
+  function shouldEnableDrag() {
+    return !isTouchPrimaryDevice() || document.body.dataset.edit === "1";
+  }
+
+  function syncAllDraggables() {
+    const enabled = shouldEnableDrag();
+    const val = enabled ? "true" : "false";
+    $$("#groups-container .group-head, #groups-container .card:not(.card-add)").forEach((el) => {
+      el.setAttribute("draggable", val);
+    });
+  }
+
+  if (typeof MutationObserver === "function" && document.body) {
+    new MutationObserver(syncAllDraggables).observe(document.body, {
+      attributes: true,
+      attributeFilter: ["data-edit"],
+    });
+  }
+
   // ===================== 渲染 =====================
   const groupsContainer = $("#groups-container");
 
@@ -649,9 +671,9 @@
       Store.saveSettings();
     });
 
-    // 整组拖拽：把组头变成"把手"
+    // 整组拖拽：把组头变成"把手"（触屏仅编辑态开启，避免长按误触）
     const head = $(".group-head", el);
-    head.setAttribute("draggable", "true");
+    head.setAttribute("draggable", shouldEnableDrag() ? "true" : "false");
     head.addEventListener("dragstart", onGroupDragStart);
     head.addEventListener("dragend", onGroupDragEnd);
     el.addEventListener("dragover", onGroupDragOver);
@@ -707,7 +729,7 @@
     a.dataset.gid = group.id;
     if (isLocalSiteLink(link, group)) a.classList.add("local-site");
     a.title = (link.desc ? link.desc + "\n" : "") + link.url;
-    a.draggable = true;
+    a.draggable = shouldEnableDrag();
 
     const iconSlot = document.createElement("div");
     iconSlot.className = "icon-slot";

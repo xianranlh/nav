@@ -120,3 +120,21 @@ html body .priority-move select { min-height: 32px; max-width: 100%; width: auto
   .priority-home-head h2 { font-size: 18px; }
   .priority-add-form select { width: 100%; }
 }
+@media (max-width: 720px), (hover: none) and (pointer: coarse) {
+  html body #dialog-priority-matrix.priority-dialog :is(input, select),
+  html body .priority-fields select { font-size: 16px; }
+  html body #dialog-priority-matrix.priority-dialog .priority-move select {
+    font-size: 16px;
+    min-height: 38px;
+    padding: 6px 10px;
+  }
+}
+@media (max-height: 520px) {
+  html body #dialog-priority-matrix.priority-dialog .priority-body {
+    overflow-y: auto;
+  }
+  html body #dialog-priority-matrix.priority-dialog .priority-board {
+    flex: 0 0 auto;
+    min-height: 200px;
+  }
+}

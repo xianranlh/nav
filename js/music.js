@@ -2587,6 +2587,16 @@
       if (!fab || !panel) return;
       this.inited = true;
 
+      // 触屏 iOS Safari 音频音量只读：打标让 CSS 隐藏无效果的音量滑块，仅保留静音键
+      if (typeof window.matchMedia === "function" && window.matchMedia("(hover: none) and (pointer: coarse)").matches
+        && typeof navigator !== "undefined") {
+        const ua = String(navigator.userAgent || "");
+        const ipadDesktopMode = /Macintosh/i.test(ua) && /Safari/i.test(ua) && (navigator.maxTouchPoints || 0) > 1;
+        if (/iP(hone|ad|od)/i.test(ua) || ipadDesktopMode) {
+          panel.classList.add("ios-touch");
+        }
+      }
+
       on(fab, "click", (e) => {
         e.preventDefault();
         e.stopPropagation();

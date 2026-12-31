@@ -142,8 +142,9 @@
       if (!quadrant && !entries().some(entry => entry.quadrant === selectedQuadrant)) selectedQuadrant = entries()[0]?.quadrant || "q1";
       Dlg.open(dialog);
       render();
-      if (adding) { setAdding(true); addText.focus(); }
-      else search.focus();
+      const coarseTouch = Boolean(window.matchMedia?.("(hover: none) and (pointer: coarse)")?.matches);
+      if (adding) { setAdding(true); if (!coarseTouch) addText.focus(); }
+      else if (!coarseTouch) search.focus();
     }
 
     function setAdding(show) {
@@ -237,7 +238,7 @@
       source.value = "all";
       search.value = "";
       render();
-      addText.focus();
+      if (!window.matchMedia?.("(hover: none) and (pointer: coarse)")?.matches) addText.focus();
       toast("待办已添加，可点击标题设置日期和备注");
     });
     window.addEventListener("nav:tasks-changed", scheduleRender);

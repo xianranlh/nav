@@ -4,7 +4,7 @@
  *   - favicon 图标（跨域）：cache-first，命中即返回，失败回网络
  *   - 其它（API、壁纸图等）：network-first，失败回缓存
  */
-const VERSION = "20261231-fastnav-v1";
+const VERSION = "20261231-mobile-v1";
 const CACHE_VERSION = VERSION;
 const CORE_CACHE = `sakura-nav-core-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `sakura-nav-runtime-${CACHE_VERSION}`;

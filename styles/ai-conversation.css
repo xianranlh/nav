@@ -301,7 +301,8 @@ html body.wing-overlay-ai #ai-panel:not(.is-expanded)[data-sidebar-open="true"] 
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 8px;
   margin-top: 8px;
   padding: 6px 10px;
   border-radius: 8px;
@@ -573,12 +574,14 @@ html body.wing-overlay-ai #ai-panel:not(.is-expanded) .ai-messages {
 #ai-panel .ai-bubble .ai-table-wrap {
   max-width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   margin: 10px 0;
   border: 1px solid var(--chat-line);
   border-radius: 9px;
 }
 #ai-panel .ai-bubble table {
-  width: 100%;
+  width: max-content;
+  min-width: 100%;
   border-collapse: collapse;
   font-size: 12.5px;
 }
@@ -587,6 +590,14 @@ html body.wing-overlay-ai #ai-panel:not(.is-expanded) .ai-messages {
   padding: 7px 10px;
   text-align: left;
   border-bottom: 1px solid var(--chat-line);
+  overflow-wrap: normal;
+  word-break: normal;
+  white-space: nowrap;
+}
+#ai-panel .ai-bubble td {
+  max-width: 240px;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 #ai-panel .ai-bubble th {
   background: var(--chat-side);
@@ -793,16 +804,144 @@ html body.wing-overlay-ai #ai-panel:not(.is-expanded) .ai-foot {
     background: rgba(17, 28, 50, 0.4);
   }
 }
+@media (max-width: 600px), (hover: none) and (pointer: coarse) {
+  #ai-panel #ai-input { font-size: 16px; }
+  html body #ai-panel .ai-chat-selectors select,
+  html body #ai-panel.is-docked:not(.is-expanded) .ai-chat-selectors select,
+  html body.wing-overlay-ai #ai-panel:not(.is-expanded) .ai-chat-selectors select {
+    font-size: 16px;
+    min-height: 38px;
+  }
+}
+
 @media (max-width: 600px) {
-  #ai-panel .ai-chat-selectors > label { max-width: 100%; flex: 1 1 40%; }
+  html body #ai-panel .ai-chat-selectors,
+  html body #ai-panel.is-docked:not(.is-expanded) .ai-chat-selectors,
+  html body.wing-overlay-ai #ai-panel:not(.is-expanded) .ai-chat-selectors {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  html body #ai-panel .ai-chat-selectors > label,
+  html body #ai-panel.is-docked:not(.is-expanded) .ai-chat-selectors > label,
+  html body.wing-overlay-ai #ai-panel:not(.is-expanded) .ai-chat-selectors > label {
+    max-width: none;
+    min-width: 0;
+    flex: 1 1 0;
+  }
+  html body #ai-panel .ai-chat-selectors > label:first-child,
+  html body #ai-panel.is-docked:not(.is-expanded) .ai-chat-selectors > label:first-child,
+  html body.wing-overlay-ai #ai-panel:not(.is-expanded) .ai-chat-selectors > label:first-child {
+    flex: 0 1 38%;
+  }
+  html body #ai-panel .ai-chat-more summary,
+  html body #ai-panel.is-docked:not(.is-expanded) .ai-chat-more summary,
+  html body.wing-overlay-ai #ai-panel:not(.is-expanded) .ai-chat-more summary {
+    min-height: 38px;
+    padding: 6px 10px;
+    font-size: 13px;
+  }
   #ai-panel .ai-chat-more { margin-left: auto; }
-  #ai-panel .ai-messages { padding: 18px 14px; gap: 20px; }
+  #ai-panel .ai-head-toolbar .ai-tool-btn {
+    height: auto;
+    min-height: 40px;
+    padding: 8px 10px;
+  }
+  #ai-panel .ai-head-toolbar .ai-tool-txt { font-size: 13px; }
+  #ai-panel .ai-messages { padding: 14px 12px 16px; gap: 18px; }
   html body #ai-panel .ai-foot,
   html body #ai-panel.is-docked:not(.is-expanded) .ai-foot,
   html body.wing-overlay-ai #ai-panel:not(.is-expanded) .ai-foot {
-    padding: 8px 12px max(12px, env(safe-area-inset-bottom)) !important;
+    padding: 8px max(12px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px)) !important;
   }
-  #ai-panel #ai-input { font-size: 16px; }
   #ai-panel .ai-empty { min-height: 170px; padding: 16px 0; }
   #ai-panel .ai-suggestions { margin-top: 8px; gap: 6px; }
+  #ai-panel .ai-session-sidebar {
+    padding-bottom: max(10px, env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (max-width: 480px) {
+  #ai-panel .ai-msg.assistant:not(.is-council) .ai-avatar { display: none; }
+  #ai-panel .ai-msg.assistant:not(.is-council) .ai-bubble { max-width: 100%; }
+}
+
+@media (max-width: 360px) {
+  html body #ai-panel .ai-chat-selectors,
+  html body #ai-panel.is-docked:not(.is-expanded) .ai-chat-selectors,
+  html body.wing-overlay-ai #ai-panel:not(.is-expanded) .ai-chat-selectors {
+    flex-wrap: wrap;
+  }
+  html body #ai-panel .ai-chat-selectors > label:first-child,
+  html body #ai-panel.is-docked:not(.is-expanded) .ai-chat-selectors > label:first-child,
+  html body.wing-overlay-ai #ai-panel:not(.is-expanded) .ai-chat-selectors > label:first-child {
+    flex: 1 1 100%;
+  }
+}
+
+/* Landscape mobile: reclaim vertical reading height & safe bottom area */
+@media (max-height: 500px) and (pointer: coarse) {
+  html body.wing-overlay-ai #ai-panel:not(.is-expanded) .ai-foot {
+    padding: 6px 12px max(8px, env(safe-area-inset-bottom, 0px)) !important;
+  }
+  #ai-panel #ai-input {
+    min-height: 36px !important;
+    max-height: 96px;
+  }
+}
+
+/* Touch devices (hover: none): keep inline actions visible with comfortable tap targets */
+@media (hover: none), (pointer: coarse) {
+  #ai-panel .ai-session-item-acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 2px 8px 8px;
+  }
+  #ai-panel .ai-session-act {
+    min-height: 32px;
+    padding: 4px 10px;
+    font-size: 12px;
+    display: inline-flex;
+    align-items: center;
+  }
+  #ai-panel .ai-msg-actions--user {
+    opacity: 0.85;
+  }
+  #ai-panel .ai-msg-actions {
+    opacity: 0.92;
+    gap: 6px;
+  }
+  #ai-panel .ai-msg-actions button {
+    min-height: 34px;
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+  #ai-panel .ai-head-toolbar .ai-tool-btn {
+    height: auto;
+    min-height: 40px;
+  }
+  #ai-panel .ai-attach-btn {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+  }
+  #ai-panel #ai-send,
+  #ai-panel #ai-stop {
+    width: 40px !important;
+    height: 40px !important;
+    min-width: 40px;
+  }
+  #ai-panel .ai-attach-item .x {
+    min-width: 26px;
+    min-height: 26px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 15px;
+  }
+  #ai-panel .ai-council-banner-btn {
+    min-height: 32px;
+    padding: 4px 10px;
+    font-size: 12px;
+  }
 }

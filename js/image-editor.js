@@ -46,6 +46,9 @@
     drawing: false,
     lastX: 0,
     lastY: 0,
+    activePointers: new Map(),
+    pinchDist: 0,
+    pinchMid: null,
     cropStart: null,     // {x, y} 在 base 坐标系
     cropRect: null,      // {x, y, w, h} 当前 marquee
     history: [],         // [{base: ImageData, mask: ImageData}] 撤销栈
@@ -191,12 +194,38 @@
     };
   }
 
-  // 画笔事件 ----------------------------------------------------------------
+  // 画笔事件（含指针捕获与双指捏合缩放） ------------------------------------
+  function getPinchMetrics() {
+    const pts = [...state.activePointers.values()];
+    if (pts.length < 2) return null;
+    const [a, b] = pts;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    return {
+      dist: Math.hypot(dx, dy),
+      mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+    };
+  }
+
   function pointerDown(e) {
     e.preventDefault();
+    try { state.canvasView?.setPointerCapture?.(e.pointerId); } catch (_) {}
     const rect = state.canvasView.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
+    state.activePointers.set(e.pointerId, { x, y });
+
+    if (state.activePointers.size >= 2) {
+      state.drawing = false;
+      state.cropStart = null;
+      const m = getPinchMetrics();
+      if (m) {
+        state.pinchDist = m.dist;
+        state.pinchMid = m.mid;
+      }
+      return;
+    }
+
     const p = viewToBase(x, y);
 
     if (state.tool === "crop") {
@@ -216,6 +245,26 @@
     const rect = state.canvasView.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
+    if (state.activePointers.has(e.pointerId)) {
+      state.activePointers.set(e.pointerId, { x, y });
+    }
+
+    if (state.activePointers.size >= 2) {
+      const m = getPinchMetrics();
+      if (m && state.pinchDist > 4 && state.pinchMid) {
+        const scale = m.dist / state.pinchDist;
+        const nextZoom = Math.max(0.25, Math.min(8, state.zoom * scale));
+        const ratio = nextZoom / state.zoom;
+        state.panX = m.mid.x - (state.pinchMid.x - state.panX) * ratio;
+        state.panY = m.mid.y - (state.pinchMid.y - state.panY) * ratio;
+        state.zoom = nextZoom;
+        state.pinchDist = m.dist;
+        state.pinchMid = m.mid;
+        composite();
+      }
+      return;
+    }
+
     const p = viewToBase(x, y);
 
     if (state.tool === "crop" && state.cropStart) {
@@ -234,7 +283,19 @@
     state.lastX = p.x;
     state.lastY = p.y;
   }
-  function pointerUp() {
+  function pointerUp(e) {
+    if (e && e.pointerId != null) {
+      state.activePointers.delete(e.pointerId);
+      try {
+        if (state.canvasView?.hasPointerCapture?.(e.pointerId)) {
+          state.canvasView.releasePointerCapture(e.pointerId);
+        }
+      } catch (_) {}
+    }
+    if (state.activePointers.size < 2) {
+      state.pinchDist = 0;
+      state.pinchMid = null;
+    }
     if (state.tool === "crop") {
       state.cropStart = null;
       return;
@@ -479,32 +540,37 @@
     state.canvasView.addEventListener("pointerdown", pointerDown);
     state.canvasView.addEventListener("pointermove", pointerMove);
     state.canvasView.addEventListener("pointerup", pointerUp);
+    state.canvasView.addEventListener("pointercancel", pointerUp);
     state.canvasView.addEventListener("pointerleave", pointerUp);
-    state.canvasView.addEventListener("dblclick", () => { if (state.tool === "crop") applyCrop(); });
+    state._dblclickHandler = () => { if (state.tool === "crop") applyCrop(); };
+    state.canvasView.addEventListener("dblclick", state._dblclickHandler);
     state.canvasView.addEventListener("wheel", onWheel, { passive: false });
     document.addEventListener("keydown", onKey);
     document.addEventListener("keyup", onKeyUp);
 
-    // 工具按钮
-    document.querySelectorAll("[data-editor-tool]").forEach((b) => {
-      b.addEventListener("click", () => setTool(b.dataset.editorTool));
-    });
-    document.querySelectorAll("[data-editor-act]").forEach((b) => {
-      b.addEventListener("click", () => {
-        const act = b.dataset.editorAct;
-        if (act === "undo") undo();
-        else if (act === "redo") redo();
-        else if (act === "rot-cw")  rotate(90);
-        else if (act === "rot-ccw") rotate(-90);
-        else if (act === "flip-h")  flip("h");
-        else if (act === "flip-v")  flip("v");
-        else if (act === "clear-mask") clearMask();
-        else if (act === "fit") fitToContainer();
-        else if (act === "apply-crop") applyCrop();
-        else if (act === "save") doSave();
-        else if (act === "cancel") close();
+    // 工具按钮（避免重复打开重复绑定）
+    if (!state.dialog.dataset.editorBound) {
+      state.dialog.dataset.editorBound = "1";
+      state.dialog.querySelectorAll("[data-editor-tool]").forEach((b) => {
+        b.addEventListener("click", () => setTool(b.dataset.editorTool));
       });
-    });
+      state.dialog.querySelectorAll("[data-editor-act]").forEach((b) => {
+        b.addEventListener("click", () => {
+          const act = b.dataset.editorAct;
+          if (act === "undo") undo();
+          else if (act === "redo") redo();
+          else if (act === "rot-cw")  rotate(90);
+          else if (act === "rot-ccw") rotate(-90);
+          else if (act === "flip-h")  flip("h");
+          else if (act === "flip-v")  flip("v");
+          else if (act === "clear-mask") clearMask();
+          else if (act === "fit") fitToContainer();
+          else if (act === "apply-crop") applyCrop();
+          else if (act === "save") doSave();
+          else if (act === "cancel") close();
+        });
+      });
+    }
 
     // 显示 + 加载
     state.originalDataUrl = record.dataUrl || record.serverUrl;
@@ -526,6 +592,20 @@
 
   function close() {
     state.open = false;
+    state.drawing = false;
+    state.cropStart = null;
+    state.activePointers.clear();
+    state.pinchDist = 0;
+    state.pinchMid = null;
+    if (state.canvasView) {
+      state.canvasView.removeEventListener("pointerdown", pointerDown);
+      state.canvasView.removeEventListener("pointermove", pointerMove);
+      state.canvasView.removeEventListener("pointerup", pointerUp);
+      state.canvasView.removeEventListener("pointercancel", pointerUp);
+      state.canvasView.removeEventListener("pointerleave", pointerUp);
+      if (state._dblclickHandler) state.canvasView.removeEventListener("dblclick", state._dblclickHandler);
+      state.canvasView.removeEventListener("wheel", onWheel);
+    }
     document.removeEventListener("keydown", onKey);
     document.removeEventListener("keyup", onKeyUp);
     if (state._resizeHandler) window.removeEventListener("resize", state._resizeHandler);

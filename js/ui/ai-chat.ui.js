@@ -138,6 +138,56 @@ window.createAIChatUI = function (ctx, openSettingsOrOpts) {
     panel.style.height = "";
   }
 
+  function isCoarseTouch() {
+    return Boolean(window.matchMedia?.("(hover: none) and (pointer: coarse)")?.matches);
+  }
+
+  // ===== Mobile soft-keyboard visualViewport sync (iOS Safari 100dvh fix) =====
+  let vvBound = false;
+  function clearVisualViewportVars() {
+    panel.style.setProperty?.("--ai-vvh", "");
+    panel.style.setProperty?.("--ai-vv-top", "");
+    if (panel.dataset && "vvActive" in panel.dataset) delete panel.dataset.vvActive;
+  }
+  function syncVisualViewport() {
+    const vv = typeof window !== "undefined" ? window.visualViewport : null;
+    if (!vv || panel.hidden || !isCoarseTouch()) {
+      clearVisualViewportVars();
+      return;
+    }
+    const mobilePanel = window.matchMedia?.("(max-width: 600px)")?.matches
+      || window.matchMedia?.("(max-height: 500px)")?.matches
+      || document.body.classList.contains("wing-overlay-ai");
+    if (!mobilePanel) {
+      clearVisualViewportVars();
+      return;
+    }
+    const keyboardOpen = (window.innerHeight - vv.height) > 80 || vv.offsetTop > 0;
+    if (!keyboardOpen) {
+      clearVisualViewportVars();
+      return;
+    }
+    panel.style.setProperty?.("--ai-vvh", `${Math.max(240, Math.round(vv.height))}px`);
+    panel.style.setProperty?.("--ai-vv-top", `${Math.max(0, Math.round(vv.offsetTop))}px`);
+    panel.dataset.vvActive = "true";
+    scrollToBottom();
+  }
+  function bindVisualViewport(enable) {
+    const vv = typeof window !== "undefined" ? window.visualViewport : null;
+    if (!vv || typeof vv.addEventListener !== "function") return;
+    if (enable && !vvBound) {
+      vv.addEventListener("resize", syncVisualViewport);
+      vv.addEventListener("scroll", syncVisualViewport);
+      vvBound = true;
+      syncVisualViewport();
+    } else if (!enable && vvBound) {
+      vv.removeEventListener("resize", syncVisualViewport);
+      vv.removeEventListener("scroll", syncVisualViewport);
+      vvBound = false;
+      clearVisualViewportVars();
+    }
+  }
+
   // ===== Panel floating geometry (skipped when docked, overlay, expanded, or mobile) =====
   const PANEL_GEOM_KEY = "sakura_nav_ai_panel_geom_v1";
   const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
@@ -272,7 +322,8 @@ window.createAIChatUI = function (ctx, openSettingsOrOpts) {
     }
     fab?.classList?.remove?.("has-new");
     autoResize();
-    setTimeout(() => { if (!panel.hidden && (!panel.dataset.aiMode || panel.dataset.aiMode === "chat")) input.focus(); }, 100);
+    bindVisualViewport(true);
+    setTimeout(() => { if (!panel.hidden && (!panel.dataset.aiMode || panel.dataset.aiMode === "chat") && !isCoarseTouch()) input.focus(); }, 100);
     refreshPersonaOptions();
     refreshModelOptions();
     renderMessages();
@@ -283,6 +334,7 @@ window.createAIChatUI = function (ctx, openSettingsOrOpts) {
 
   function close() {
     panel.hidden = true;
+    bindVisualViewport(false);
     document.body?.classList?.toggle?.("ai-open", false);
     fab?.classList?.toggle?.("active", false);
     emitAIVisibility("close");

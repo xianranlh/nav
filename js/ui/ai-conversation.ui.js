@@ -32,6 +32,7 @@ window.createAIConversationLayout = function ({ UIAI, UIArchive, toast }) {
   });
 
   const compact = matchMedia("(max-width: 760px)");
+  const isCoarseTouch = () => Boolean(window.matchMedia?.("(hover: none) and (pointer: coarse)")?.matches);
   const isNarrowPanel = () => (
     compact.matches
     || (panel.classList.contains('is-docked') && !panel.classList.contains('is-expanded'))
@@ -49,7 +50,14 @@ window.createAIConversationLayout = function ({ UIAI, UIArchive, toast }) {
     toggle?.setAttribute("aria-expanded", String(open));
     if (sidebar) sidebar.inert = !open;
     if (main) main.inert = overlay && open;
-    if (focus) (open ? search : toggle)?.focus();
+    if (focus) {
+      if (open) {
+        const target = isCoarseTouch() ? sidebar?.querySelector(".ai-sidebar-close") : search;
+        target?.focus?.({ preventScroll: true });
+      } else {
+        toggle?.focus?.({ preventScroll: true });
+      }
+    }
   }
 
   toggle?.addEventListener("click", () => {
@@ -169,7 +177,7 @@ window.createAIConversationLayout = function ({ UIAI, UIArchive, toast }) {
     const changed = await UIArchive.changeSession(id);
     if (changed) {
       if (isNarrowPanel()) setSidebar(false);
-      find("#ai-input")?.focus();
+      if (!isCoarseTouch()) find("#ai-input")?.focus();
       updateState();
       await refreshSessions();
     }

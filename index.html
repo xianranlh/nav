@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="color-scheme" content="light dark" />
   <meta name="application-name" content="闲然导航" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -16,25 +16,25 @@
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#0b1f42" />
   <link rel="stylesheet" href="styles/theme-tokens.css?v=20260921-unified2" />
-  <link rel="stylesheet" href="styles.css?v=20261231-fastnav-v1" />
-  <link rel="stylesheet" href="styles/dialogs.css?v=20261231-fastnav-v1" />
-  <link rel="stylesheet" href="styles/ai-chat.css?v=20261231-fastnav-v1" />
-  <link rel="stylesheet" href="themes/sakura.css?v=20261231-fastnav-v1" />
-  <link rel="stylesheet" href="themes/q-anime.css?v=20261231-fastnav-v1" />
-  <link rel="stylesheet" href="themes/dark-minimal.css?v=20261231-fastnav-v1" />
-  <link rel="stylesheet" href="themes/paper.css?v=20261231-fastnav-v1" />
+  <link rel="stylesheet" href="styles.css?v=20261231-mobile-v1" />
+  <link rel="stylesheet" href="styles/dialogs.css?v=20261231-mobile-v1" />
+  <link rel="stylesheet" href="styles/ai-chat.css?v=20261231-mobile-v1" />
+  <link rel="stylesheet" href="themes/sakura.css?v=20261231-mobile-v1" />
+  <link rel="stylesheet" href="themes/q-anime.css?v=20261231-mobile-v1" />
+  <link rel="stylesheet" href="themes/dark-minimal.css?v=20261231-mobile-v1" />
+  <link rel="stylesheet" href="themes/paper.css?v=20261231-mobile-v1" />
   <link rel="stylesheet" href="styles/astral-ui.css?v=20260922-search" />
-  <link rel="stylesheet" href="styles/knowledge.css?v=20261231-fastnav-v1" />
-  <link rel="stylesheet" href="styles/unified.css?v=20261231-fastnav-v1" />
-  <link rel="stylesheet" href="styles/music-lyrics.css?v=20261231-fastnav-v1" />
-  <link rel="stylesheet" href="styles/music-player.css?v=20261231-fastnav-v1" />
-  <link rel="stylesheet" href="styles/ai-workspace.css?v=20261231-fastnav-v1" />
-  <link rel="stylesheet" href="styles/ai-conversation.css?v=20261231-fastnav-v1" />
-  <link rel="stylesheet" href="themes/xuanbird.css?v=20261231-fastnav-v1" />
-  <link rel="stylesheet" href="themes/liquid-glass.css?v=20261231-fastnav-v1" />
-  <link rel="stylesheet" href="styles/priority-matrix.css?v=20261231-fastnav-v1" />
-  <link rel="stylesheet" href="styles/search-fields.css?v=20261231-fastnav-v1" />
-  <link rel="stylesheet" href="styles/navigation-home.css?v=20261231-fastnav-v1" />
+  <link rel="stylesheet" href="styles/knowledge.css?v=20261231-mobile-v1" />
+  <link rel="stylesheet" href="styles/unified.css?v=20261231-mobile-v1" />
+  <link rel="stylesheet" href="styles/music-lyrics.css?v=20261231-mobile-v1" />
+  <link rel="stylesheet" href="styles/music-player.css?v=20261231-mobile-v1" />
+  <link rel="stylesheet" href="styles/ai-workspace.css?v=20261231-mobile-v1" />
+  <link rel="stylesheet" href="styles/ai-conversation.css?v=20261231-mobile-v1" />
+  <link rel="stylesheet" href="themes/xuanbird.css?v=20261231-mobile-v1" />
+  <link rel="stylesheet" href="themes/liquid-glass.css?v=20261231-mobile-v1" />
+  <link rel="stylesheet" href="styles/priority-matrix.css?v=20261231-mobile-v1" />
+  <link rel="stylesheet" href="styles/search-fields.css?v=20261231-mobile-v1" />
+  <link rel="stylesheet" href="styles/navigation-home.css?v=20261231-mobile-v1" />
   <link rel="stylesheet" href="styles/sync-status.css?v=20261103-sync" />
 </head>
 <body class="pre-auth">
@@ -777,16 +777,21 @@
   <!-- 导入 弹窗 -->
   <dialog aria-modal="true" id="dialog-import" class="glass-dialog">
     <form method="dialog">
-      <h3>导入浏览器书签</h3>
-      <p class="hint">
-        支持 Chrome / Edge / Firefox 导出的 <code>bookmarks.html</code><br />
-        <small>浏览器 → 书签管理器 → 导出书签为 HTML</small>
-      </p>
-      <input type="file" id="import-file" accept=".html,.htm,.json" />
-      <label class="row"><input type="checkbox" id="import-keep-folders" checked /> 保留文件夹为分组</label>
-      <label class="row"><input type="checkbox" id="import-auto-icon" checked /> 自动获取网站图标</label>
-      <label class="row"><input type="checkbox" id="import-dedupe" checked /> 去重（相同网址忽略）</label>
-      <div id="import-preview" class="import-preview"></div>
+      <div class="dialog-header">
+        <h3>导入浏览器书签</h3>
+        <button type="button" class="close-btn" data-close aria-label="关闭" data-tip="关闭">&times;</button>
+      </div>
+      <div class="dialog-body">
+        <p class="hint">
+          支持 Chrome / Edge / Firefox 导出的 <code>bookmarks.html</code><br />
+          <small>浏览器 → 书签管理器 → 导出书签为 HTML</small>
+        </p>
+        <input type="file" id="import-file" accept=".html,.htm,.json" />
+        <label class="row"><input type="checkbox" id="import-keep-folders" checked /> 保留文件夹为分组</label>
+        <label class="row"><input type="checkbox" id="import-auto-icon" checked /> 自动获取网站图标</label>
+        <label class="row"><input type="checkbox" id="import-dedupe" checked /> 去重（相同网址忽略）</label>
+        <div id="import-preview" class="import-preview"></div>
+      </div>
       <div class="dialog-actions">
         <button type="button" class="btn-secondary" data-close>取消</button>
         <button type="button" class="btn-primary" id="btn-do-import" disabled>确认导入</button>
@@ -1961,10 +1966,12 @@
             <ul class="rem-tag-nav" id="rem-tag-nav"></ul>
           </div>
         </aside>
+        <div class="rem-sidebar-backdrop" id="rem-sidebar-backdrop" aria-hidden="true"></div>
 
         <!-- 主区：当前列表的提醒项 -->
         <main class="rem-main">
           <header class="rem-main-head">
+            <button type="button" class="mini-btn rem-sidebar-toggle" id="rem-sidebar-toggle" aria-label="切换提醒列表侧栏" aria-expanded="false">☰ 列表</button>
             <h2 class="rem-main-title" id="rem-main-title"><span class="rem-main-emoji">📅</span> <span class="rem-main-name">今天</span></h2>
             <div class="rem-main-actions">
               <button type="button" class="mini-btn" data-open-matrix>四象限</button>
@@ -2182,53 +2189,53 @@
     </div>
   </dialog>
 
-  <script src="js/astral-icons.js?v=20261231-fastnav-v1"></script>
+  <script src="js/astral-icons.js?v=20261231-mobile-v1"></script>
   <script src="js/search-fields.js?v=20261009-search"></script>
   <script src="js/homepage-theme.js?v=20260916-glass"></script>
-  <script src="js/dialog.js?v=20261231-fastnav-v1"></script>
+  <script src="js/dialog.js?v=20261231-mobile-v1"></script>
   <script src="js/install.js?v=v1.24.4"></script>
   <script src="js/homepage-layout.js?v=v1.24.4"></script>
   <script src="js/sakura.js?v=20260916"></script>
   <script src="js/progress.js"></script>
   <script src="js/bookmarks.js"></script>
-  <script src="js/auth.js?v=20261231-fastnav-v1"></script>
-  <script src="js/ai-markdown.js?v=20261231-fastnav-v1"></script>
-  <script src="js/ai-image-api.js?v=20261231-fastnav-v1"></script>
-  <script src="js/ai.js?v=20261231-fastnav-v1"></script>
+  <script src="js/auth.js?v=20261231-mobile-v1"></script>
+  <script src="js/ai-markdown.js?v=20261231-mobile-v1"></script>
+  <script src="js/ai-image-api.js?v=20261231-mobile-v1"></script>
+  <script src="js/ai.js?v=20261231-mobile-v1"></script>
   <script src="js/holidays.js?v=20260922-countdown"></script>
   <script src="js/calendar.js?v=20261023-quadrants"></script>
   <script src="js/todo.js?v=20261023-quadrants"></script>
   <script src="js/priority-matrix.js?v=20261023-quadrants"></script>
-  <script src="js/sync.js?v=20261231-fastnav-v1"></script>
-  <script src="js/sakura-remote.js?v=20261231-fastnav-v1"></script>
+  <script src="js/sync.js?v=20261231-mobile-v1"></script>
+  <script src="js/sakura-remote.js?v=20261231-mobile-v1"></script>
   <script src="js/sakura-media.js"></script>
   <script src="js/weather.js"></script>
   <script src="js/suggest.js"></script>
   <script src="js/idb.js"></script>
-  <script src="js/archive.js?v=20261231-fastnav-v1"></script>
-  <script src="js/image-editor.js?v=20261231-fastnav-v1"></script>
-  <script src="js/music.js?v=20261231-fastnav-v1"></script>
-  <script src="js/music-lx.js?v=20261231-fastnav-v1"></script>
+  <script src="js/archive.js?v=20261231-mobile-v1"></script>
+  <script src="js/image-editor.js?v=20261231-mobile-v1"></script>
+  <script src="js/music.js?v=20261231-mobile-v1"></script>
+  <script src="js/music-lx.js?v=20261231-mobile-v1"></script>
   <script src="js/storage-inspector.js"></script>
   <script src="js/knowledge.js?v=v1.24.4"></script>
-  <script src="js/ui/knowledge.ui.js?v=20261231-fastnav-v1"></script>
+  <script src="js/ui/knowledge.ui.js?v=20261231-mobile-v1"></script>
   <!-- 自 app.js 拆分出的 UI 工厂（须先于 app.js 加载，由 app.js 实例化） -->
-  <script src="js/ai-tasks.js?v=20261231-fastnav-v1"></script>
-  <script src="js/ui/ai-media-viewer.js?v=20261231-fastnav-v1"></script>
-  <script src="js/ui/ai-council.ui.js?v=20261231-fastnav-v1"></script>
-  <script src="js/ui/ai-generation.ui.js?v=20261231-fastnav-v1"></script>
-  <script src="js/ui/ai-chat.ui.js?v=20261231-fastnav-v1"></script>
-  <script src="js/ui/ai-archive.ui.js?v=20261231-fastnav-v1"></script>
-  <script src="js/ui/ai-conversation.ui.js?v=20261231-fastnav-v1"></script>
-  <script src="js/ui/ai-settings.ui.js?v=20261231-fastnav-v1"></script>
-  <script src="js/ui/ai.ui.js?v=20261231-fastnav-v1"></script>
+  <script src="js/ai-tasks.js?v=20261231-mobile-v1"></script>
+  <script src="js/ui/ai-media-viewer.js?v=20261231-mobile-v1"></script>
+  <script src="js/ui/ai-council.ui.js?v=20261231-mobile-v1"></script>
+  <script src="js/ui/ai-generation.ui.js?v=20261231-mobile-v1"></script>
+  <script src="js/ui/ai-chat.ui.js?v=20261231-mobile-v1"></script>
+  <script src="js/ui/ai-archive.ui.js?v=20261231-mobile-v1"></script>
+  <script src="js/ui/ai-conversation.ui.js?v=20261231-mobile-v1"></script>
+  <script src="js/ui/ai-settings.ui.js?v=20261231-mobile-v1"></script>
+  <script src="js/ui/ai.ui.js?v=20261231-mobile-v1"></script>
   <script src="js/ui/todo.ui.js?v=20261023-quadrants"></script>
   <script src="js/ui/calendar.ui.js?v=20261023-quadrants"></script>
-  <script src="js/ui/priority-matrix.ui.js?v=20261231-fastnav-v1"></script>
-  <script src="js/ui/navigation-home.ui.js?v=20261231-fastnav-v1"></script>
+  <script src="js/ui/priority-matrix.ui.js?v=20261231-mobile-v1"></script>
+  <script src="js/ui/navigation-home.ui.js?v=20261231-mobile-v1"></script>
   <script src="js/ui/weather.ui.js?v=v1.24.4"></script>
   <script src="js/ui/sync.ui.js?v=v1.24.4"></script>
-  <script src="js/ui/misc.ui.js?v=20261231-fastnav-v1"></script>
-  <script src="js/app.js?v=20261231-fastnav-v1"></script>
+  <script src="js/ui/misc.ui.js?v=20261231-mobile-v1"></script>
+  <script src="js/app.js?v=20261231-mobile-v1"></script>
 </body>
 </html>

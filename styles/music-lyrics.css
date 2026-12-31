@@ -201,3 +201,33 @@ html body #music-lyric-source {
   outline: 2px solid var(--ui-accent);
   outline-offset: 2px;
 }
+
+/* ===================== 触屏热区与矮屏紧凑 ===================== */
+@media (hover: none) {
+  .music-lyric-toggle,
+  .music-lyric-tools .music-stage-expand-btn {
+    min-height: 36px;
+    padding: 4px 10px;
+  }
+
+  html body #music-lyric-source {
+    min-height: 36px;
+  }
+}
+
+/* 矮屏（≤720px 高）紧凑展示选项抽屉，避免挤垮歌单区 */
+@media (max-height: 720px) {
+  html body #music-panel .music-lyric-drawer {
+    padding-top: 4px;
+    margin-top: 3px;
+    gap: 4px;
+  }
+
+  html body #music-panel .music-lyric-tools {
+    padding: 4px 12px;
+  }
+
+  html body #music-panel .music-lyric-actions {
+    gap: 4px;
+  }
+}

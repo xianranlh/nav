@@ -1938,14 +1938,14 @@ html body #dialog-music-sources .mlx-src-acts button[data-act="del"]:hover {
 
 /* ===================== Responsive & Touch Targets ===================== */
 @media (max-width: 640px) {
-  html body #music-panel {
-    top: max(8px, env(safe-area-inset-top, 0px));
-    bottom: max(8px, env(safe-area-inset-bottom, 0px));
-    left: max(8px, env(safe-area-inset-left, 0px));
-    right: max(8px, env(safe-area-inset-right, 0px));
-    width: auto;
-    max-width: none;
-    border-radius: 16px;
+  /* 手机端面板恒为全屏 overlay（geometry 由 navigation-home.css 负责），
+    此处只补安全区与紧凑间距；旧的浮窗卡几何规则与全屏 overlay 冲突，已移除。 */
+  html body.wing-overlay-music #music-panel .music-head {
+    padding-top: calc(11px + env(safe-area-inset-top, 0px));
+  }
+
+  html body.wing-overlay-music #music-panel .music-list {
+    padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
   }
 
   html body #music-panel .music-controls {
@@ -1992,8 +1992,19 @@ html body #dialog-music-sources .mlx-src-acts button[data-act="del"]:hover {
 
   html body #music-panel .music-vol-btn,
   html body #music-panel .mt-actions button {
-    width: 36px;
-    height: 36px;
+    width: 34px;
+    height: 34px;
+  }
+
+  /* 触屏歌单行：去掉拖柄与行内上/下移，只保留 下一首/歌词/删除(失败+重试)，
+     375px 下歌名恢复约 145px（约 10 字），320px 零裁切 */
+  html body #music-panel .mt-drag {
+    display: none;
+  }
+
+  html body #music-panel .mt-actions button[data-act="up"],
+  html body #music-panel .mt-actions button[data-act="down"] {
+    display: none;
   }
 
   html body #music-panel .music-util-btn,
@@ -2015,6 +2026,128 @@ html body #dialog-music-sources .mlx-src-acts button[data-act="del"]:hover {
 
   html body #music-panel .music-progress::-webkit-slider-thumb {
     margin-top: -6px;
+  }
+
+  /* 触屏热区：输入本身增到 36px 高，轨道仍保持 6px 视觉（透明 padding + content-box 渐变） */
+  html body #music-panel .music-progress {
+    height: 36px;
+    padding: 15px 0;
+    background:
+      linear-gradient(
+        to right,
+        var(--mp-track-fill) 0%,
+        var(--mp-track-fill) calc(var(--val, 0) * 1%),
+        var(--mp-track-buf) calc(var(--val, 0) * 1%),
+        var(--mp-track-buf) calc(var(--buf, 0) * 1%),
+        var(--mp-track-bg) calc(var(--buf, 0) * 1%),
+        var(--mp-track-bg) 100%
+      )
+      center / 100% 6px no-repeat content-box;
+  }
+
+  html body #music-panel .music-volume::-webkit-slider-thumb,
+  html body #music-panel .music-volume::-moz-range-thumb {
+    width: 18px;
+    height: 18px;
+  }
+
+  html body #music-panel .music-volume::-webkit-slider-thumb {
+    margin-top: -6.5px;
+  }
+
+  html body #music-panel .music-volume {
+    height: 34px;
+    padding: 14.5px 0;
+    background:
+      linear-gradient(
+        to right,
+        var(--mp-track-fill) 0%,
+        var(--mp-track-fill) calc(var(--vol-val, 75) * 1%),
+        var(--mp-track-bg) calc(var(--vol-val, 75) * 1%),
+        var(--mp-track-bg) 100%
+      )
+      center / 100% 5px no-repeat content-box;
+  }
+
+  /* 触屏 iOS（音量只读）：仅保留静音键，隐藏无效滑块 */
+  html body #music-panel.ios-touch .music-volume {
+    display: none;
+  }
+
+  html body #music-panel.ios-touch .music-volume-wrap {
+    flex: 0 1 auto;
+    max-width: none;
+  }
+
+  /* 补齐遗漏的触控热区 */
+  html body #dialog-music-search .mlx-q-clear {
+    width: 36px;
+    height: 36px;
+  }
+
+  html body #music-lyric-back {
+    min-height: 36px;
+    padding: 7px 14px;
+  }
+}
+
+/* 触屏小屏：顶栏分两行（标题行 + 5 工具行），歌名/歌手完整可读 */
+@media (hover: none) and (max-width: 1080px) {
+  html body #music-panel .music-head {
+    flex-wrap: wrap;
+  }
+
+  html body #music-panel .music-head .music-close-btn {
+    position: absolute;
+    top: calc(11px + env(safe-area-inset-top, 0px));
+    right: 12px;
+  }
+
+  html body #music-panel .music-head-left {
+    padding-right: 52px;
+  }
+
+  html body #music-panel .music-head-right {
+    width: 100%;
+    flex: 1 0 100%;
+    justify-content: flex-end;
+  }
+}
+
+/* 触屏大屏（docked 侧栏 332–368px）：工具钮维持 32×32，给标题留出空间 */
+@media (hover: none) and (min-width: 1080px) {
+  html body #music-panel .music-tool.icon-btn.small {
+    width: 32px;
+    height: 32px;
+  }
+}
+
+/* LRC 输入框：手机与 coarse 触屏强制 16px，防 iOS 聚焦缩放 */
+@media (max-width: 600px), (hover: none) and (pointer: coarse) {
+  html body #music-lrc-input {
+    font-size: 16px;
+  }
+}
+
+/* 搜歌弹窗矮屏/横屏：压缩结果区下限，抬高弹窗上限，保证底部关闭栏完整可见 */
+@media (max-height: 700px) {
+  html body #dialog-music-search .mlx-body {
+    min-height: 110px;
+  }
+
+  html body #dialog-music-search .mlx-empty {
+    margin: 10px 4px;
+    padding: 18px 14px;
+  }
+}
+
+@media (max-height: 700px) and (hover: none) and (pointer: coarse) {
+  html body #dialog-music-search > form {
+    max-height: calc(100dvh - 12px);
+  }
+
+  html body #dialog-music-search .mlx-body {
+    min-height: 60px;
   }
 }
 

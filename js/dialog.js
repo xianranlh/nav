@@ -97,9 +97,12 @@
     requestAnimationFrame(() => {
       try {
         formsOf(d).forEach((f) => { if (shouldGuard(f)) markClean(f); });
-        const focusable = d.querySelector(
-          'input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
-        );
+        const coarseTouch = Boolean(window.matchMedia?.("(hover: none) and (pointer: coarse)")?.matches);
+        const focusable = coarseTouch
+          ? d.querySelector('button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])')
+          : d.querySelector(
+              'input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
+            );
         (focusable || d).focus?.({ preventScroll: true });
       } catch (_) {}
     });

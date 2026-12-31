@@ -219,7 +219,12 @@
       this.renderClearBtn();
       this.renderResults();
       window.Dlg?.open(dlg);
-      (window.requestAnimationFrame || ((f) => f()))(() => $("#mlx-q")?.focus());
+      // 触屏设备（hover:none + coarse 指针）打开时不自动聚焦搜索框，避免弹出软键盘遮挡结果
+      const coarseTouch = typeof window.matchMedia === "function"
+        && window.matchMedia("(hover: none) and (pointer: coarse)").matches;
+      if (!coarseTouch) {
+        (window.requestAnimationFrame || ((f) => f()))(() => $("#mlx-q")?.focus());
+      }
     },
 
     openSources() {

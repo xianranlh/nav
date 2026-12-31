@@ -45,6 +45,8 @@ html body .nav-search[data-search-field] > input.nav-search__input,
 html body .nav-search > #rem-search,
 html body .nav-search > #music-list-filter,
 html body .nav-search > #priority-search,
+html body .nav-search > #mlx-q,
+html body #dialog-music-search .nav-search > #mlx-q,
 html body #dialog-knowledge .nav-search > input.nav-search__input,
 html body #ai-panel .nav-search > input.nav-search__input,
 html body #music-panel .nav-search > input.nav-search__input {
@@ -83,6 +85,8 @@ html body .nav-search[data-search-field] > input:is(.nav-search__input, [type="s
 html body .nav-search > #rem-search:is(:hover, :focus, :focus-visible),
 html body .nav-search > #music-list-filter:is(:hover, :focus, :focus-visible),
 html body .nav-search > #priority-search:is(:hover, :focus, :focus-visible),
+html body .nav-search > #mlx-q:is(:hover, :focus, :focus-visible),
+html body #dialog-music-search .nav-search > #mlx-q:is(:hover, :focus, :focus-visible),
 html body :is(.glass-dialog, .app, #dialog-knowledge, #dialog-priority-matrix, #dialog-todo, #ai-panel, #music-panel, #dialog-music-search) .nav-search[data-search-field] > input:is(:hover, :focus, :focus-visible) {
   background: transparent;
   background-color: transparent;
@@ -260,14 +264,23 @@ html body .gallery-toolbar > .nav-search { flex-basis: 220px; height: 38px; min-
 html body .sessions-toolbar > .nav-search { height: 38px; min-height: 38px; }
 html body .priority-search.nav-search { flex: 1 1 200px; }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (hover: none) and (pointer: coarse) {
   html body .nav-search[data-search-field] > input.nav-search__input,
+  html body .app .nav-search.nav-search--primary > input.nav-search__input,
+  html body :is(.nav-search--compact, .rem-search.nav-search) > input.nav-search__input,
   html body .nav-search > #rem-search,
   html body .nav-search > #music-list-filter,
   html body .nav-search > #priority-search,
+  html body .nav-search > #mlx-q,
+  html body #dialog-music-search .nav-search > #mlx-q,
+  html body #dialog-knowledge .knowledge-search.nav-search > input.nav-search__input,
   html body #dialog-knowledge .nav-search > input.nav-search__input,
+  html body #ai-panel .ai-session-search.nav-search > input.nav-search__input,
   html body #ai-panel .nav-search > input.nav-search__input,
+  html body #music-panel .music-pl-search.nav-search > input.nav-search__input,
   html body #music-panel .nav-search > input.nav-search__input { font-size: 16px; }
+}
+@media (max-width: 760px) {
   html body .gallery-toolbar > .nav-search { flex: 0 0 auto; }
 }
 @media (prefers-reduced-motion: reduce) {

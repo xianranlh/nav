@@ -710,6 +710,7 @@
         refresh(next, false);
       }
       setTimeout(() => {
+        if (window.matchMedia?.("(hover: none) and (pointer: coarse)")?.matches) return;
         if (!nav?.contains(document.activeElement)) {
           (next === "chat" ? document.getElementById("ai-input") : field(next, "prompt"))?.focus();
         }

@@ -379,8 +379,8 @@ html body .group-star .astral-icon { width: 19px; height: 19px; }
 html body .group-tab-star { display: inline-flex; color: var(--ui-muted); }
 html body .group-tab-star .astral-icon { width: 16px; height: 16px; }
 html body .group-tab.is-active .group-tab-star { color: var(--ui-accent); }
-@media (max-width: 560px) {
-  html body :is(input:not([type]), input[type="text"], input[type="search"], input[type="url"], input[type="email"], input[type="password"], input[type="number"], textarea, select) { font-size: 16px; }
+@media (max-width: 600px), (hover: none) and (pointer: coarse) {
+  html body :is(input:not([type]), input[type="text"], input[type="search"], input[type="url"], input[type="email"], input[type="password"], input[type="number"], input[type="date"], input[type="time"], input[type="datetime-local"], textarea, select) { font-size: 16px; }
 }
 /* Group names are inline editable headings, with a field surface only on focus. */
 html body input.group-name { min-height: 32px; padding: 3px 6px; background: transparent; border-color: transparent; border-radius: 5px; font-size: 17px; font-weight: 600; }
@@ -452,12 +452,6 @@ html body #dialog-knowledge .knowledge-search input { border: 0; background: tra
 @media (max-width: 560px) {
   html body .login-card { padding: 28px 24px; }
   html body .login-card :is(input[type="text"], input[type="password"]) { font-size: 16px; }
-  html body .reminders-dialog { width: calc(100% - 20px); }
-  html body .reminders-dialog > form { width: 100%; }
-  html body .reminders-shell { display: flex; flex-direction: column; height: 88dvh; }
-  html body .rem-sidebar { display: flex; flex: 0 0 auto; max-height: 35dvh; padding-right: 46px; border-right: 0; border-bottom: 1px solid var(--ui-border); }
-  html body .rem-smart-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  html body .rem-main { flex: 1; overflow: auto; }
 }
 
 html body { font-family: var(--ui-font); }
@@ -574,8 +568,8 @@ html body #calendar-panel :is(.cal-head, .cal-month-view, .cal-day-panel) { back
 html body #calendar-panel .cal-view-switch { flex-shrink: 0; }
 html body #calendar-panel .cal-view-switch button { white-space: nowrap; }
 
-@media (max-width: 560px) {
-  html body :is(.glass-dialog, .login-card, .app, .ai-panel, .music-panel, .calendar-panel) :is(input:not([type]), input[type="text"], input[type="search"], input[type="url"], input[type="email"], input[type="password"], input[type="number"], textarea, select) { font-size: 16px; }
+@media (max-width: 600px), (hover: none) and (pointer: coarse) {
+  html body :is(.glass-dialog, .login-card, .app, .ai-panel, .music-panel, .calendar-panel) :is(input:not([type]), input[type="text"], input[type="search"], input[type="url"], input[type="email"], input[type="password"], input[type="number"], input[type="date"], input[type="time"], input[type="datetime-local"], textarea, select) { font-size: 16px; }
 }
 
 html body #music-panel :is(.music-btn, .music-logo.ui-ico) { color: var(--ui-accent); border-color: var(--ui-border); }

@@ -107,3 +107,14 @@ html[data-visual-theme="paper"][data-theme="dark"] body #nav-mini-player {
   border-color: rgba(176, 124, 79, 0.42);
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.36);
 }
+
+@media (max-width: 640px) {
+  html[data-visual-theme="paper"] body .nav-focused .card .name,
+  html[data-visual-theme="paper"] body .card .name {
+    font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    font-size: 12.5px;
+    font-weight: 550;
+    line-height: 1.35;
+    letter-spacing: 0;
+  }
+}

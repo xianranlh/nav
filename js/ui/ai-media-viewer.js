@@ -38,7 +38,7 @@
       :where(.ai-media-preview .ai-mv-toolbar) { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--ui-border, rgba(127,127,127,0.22)); }
       :where(.ai-media-preview .ai-mv-caption) { flex: 1; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.85; }
       :where(.ai-media-preview .ai-mv-actions) { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
-      :where(.ai-media-preview .ai-mv-btn) { padding: 5px 10px; border-radius: 8px; border: 1px solid var(--ui-border, rgba(127,127,127,0.28)); background: transparent; color: inherit; font-size: 12px; cursor: pointer; line-height: 1.3; }
+      :where(.ai-media-preview .ai-mv-btn) { padding: 5px 10px; border-radius: 8px; border: 1px solid var(--ui-border, rgba(127,127,127,0.28)); background: transparent; color: inherit; font-size: 12px; cursor: pointer; line-height: 1.3; white-space: nowrap; }
       :where(.ai-media-preview .ai-mv-btn:hover) { background: var(--ui-soft, rgba(127,127,127,0.12)); }
       :where(.ai-media-preview .ai-mv-stage) { position: relative; flex: 1; min-height: 180px; max-width: 94vw; max-height: calc(94dvh - 52px); overflow: auto; display: flex; align-items: center; justify-content: center; padding: 12px; box-sizing: border-box; }
       :where(.ai-media-preview.is-zoomed .ai-mv-stage) { align-items: flex-start; justify-content: flex-start; }

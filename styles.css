@@ -8329,3 +8329,587 @@ h1, h2, h3, .greet h1, .dialog-header h3, .music-title {
   [data-tip]:focus-visible::after,
   [data-tip]:focus-visible::before { opacity: 1; }
 }
+
+/* ===== Mobile Responsive Layer (Pod 3) ===== */
+/* 1) Desktop-safe baseline alignments: dvh progressive enhancement, inner-form 100% width, stats scrolling, desktop-hidden mobile drawer triggers */
+html body #dialog-todo > form,
+html body #dialog-rem-detail > form,
+html body #dialog-rem-tpl > form,
+html body #dialog-rem-ai > form {
+  width: 100%;
+  max-height: 90vh;
+  max-height: 90dvh;
+}
+html body #dialog-todo > form {
+  max-height: 92vh;
+  max-height: 92dvh;
+}
+html body #dialog-sessions .dialog-body,
+html body #dialog-gallery .dialog-body {
+  max-height: calc(85vh - 90px);
+  max-height: calc(85dvh - 90px);
+}
+html body #dialog-ai .dialog-body,
+html body #dialog-provider .dialog-body,
+html body #dialog-persona .dialog-body {
+  max-height: calc(90vh - 140px);
+  max-height: calc(90dvh - 140px);
+}
+html body #calendar-panel .cal-stats-view {
+  overflow-y: auto;
+  min-height: 0;
+}
+html body #dialog-settings .user-admin-row {
+  flex-wrap: wrap;
+}
+html body #dialog-todo .rem-sidebar-toggle,
+html body #dialog-todo .rem-sidebar-backdrop {
+  display: none;
+}
+
+/* 2) Remaining iOS 16px anti-zoom overrides (high specificity vs ID/late rules, covers portrait & landscape touch) */
+@media (max-width: 600px), (hover: none) and (pointer: coarse) {
+  html body #dialog-gallery #gallery-preset-select,
+  html body #dialog-council .council-mini-field select,
+  html body #dialog-council .council-field :is(input, select) {
+    font-size: 16px;
+    min-height: 38px;
+  }
+}
+
+/* 3) Settings bottom-sheet drawer (<= 768px): 88dvh, full-height inner form, flat bottom corners & bottom safe area */
+@media (max-width: 768px) {
+  html body dialog#dialog-settings.glass-dialog.settings-dialog {
+    height: 88vh;
+    height: 88dvh;
+    max-height: 88vh;
+    max-height: 88dvh;
+    border-radius: 18px 18px 0 0;
+    overflow: hidden;
+  }
+  html body dialog#dialog-settings.glass-dialog.settings-dialog > .dialog-form {
+    height: 100%;
+    max-height: 100%;
+    border-radius: 18px 18px 0 0;
+    border-bottom: 0;
+  }
+  html body #dialog-settings .dialog-actions {
+    padding-bottom: max(14px, env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* 4) Reminders (#dialog-todo) <= 720px drawer layout (covers portrait & landscape phones without losing sidebar access) */
+@media (max-width: 720px) {
+  html body dialog#dialog-todo.reminders-dialog {
+    max-height: 92dvh;
+  }
+  html body dialog#dialog-todo.reminders-dialog > form {
+    width: 100%;
+    height: 90dvh;
+    max-height: 90dvh;
+  }
+  html body #dialog-todo .reminders-shell {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: 90dvh;
+    max-height: 90dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+  html body #dialog-todo .rem-sidebar-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    flex-shrink: 0;
+    min-height: 34px;
+    padding: 0 10px;
+    font-size: 12.5px;
+  }
+  html body #dialog-todo .rem-main {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    padding: 14px 14px 12px;
+  }
+  html body #dialog-todo .rem-main-head {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 8px;
+    padding-right: 44px;
+  }
+  html body #dialog-todo .rem-main-title {
+    font-size: 18px;
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  html body #dialog-todo .rem-main-actions {
+    margin-left: auto;
+    flex-shrink: 0;
+  }
+  html body #dialog-todo .rem-sidebar {
+    display: flex;
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: min(296px, 84%);
+    height: 100%;
+    max-height: none;
+    z-index: 12;
+    padding: 14px 12px max(12px, env(safe-area-inset-bottom, 0px));
+    border-right: 1px solid var(--ui-border, rgba(0, 0, 0, 0.08));
+    box-shadow: 12px 0 32px rgba(0, 0, 0, 0.22);
+    transform: translateX(-104%);
+    opacity: 0;
+    pointer-events: none;
+    transition: transform 0.22s ease, opacity 0.22s ease;
+  }
+  html body #dialog-todo .reminders-shell[data-rem-sidebar="open"] .rem-sidebar {
+    transform: translateX(0);
+    opacity: 1;
+    pointer-events: auto;
+  }
+  html body #dialog-todo .rem-sidebar-backdrop {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 11;
+    background: rgba(15, 23, 42, 0.42);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+  }
+  html body #dialog-todo .reminders-shell[data-rem-sidebar="open"] .rem-sidebar-backdrop {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  html body #dialog-todo .rem-close {
+    z-index: 14;
+  }
+}
+
+/* 5) Fullscreen Reminders & Image Editor on phones <= 600px */
+@media (max-width: 600px) {
+  html body dialog#dialog-todo.reminders-dialog {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    border-radius: 0;
+  }
+  html body dialog#dialog-todo.reminders-dialog > form {
+    width: 100%;
+    height: 100%;
+    max-height: 100dvh;
+    border-radius: 0;
+    border: 0;
+  }
+  html body #dialog-todo .reminders-shell {
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+  html body #dialog-todo .rem-main {
+    padding-top: max(12px, env(safe-area-inset-top, 0px));
+    padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+    padding-left: max(12px, env(safe-area-inset-left, 0px));
+    padding-right: max(12px, env(safe-area-inset-right, 0px));
+  }
+  html body #dialog-todo .rem-sidebar {
+    padding-top: max(14px, env(safe-area-inset-top, 0px));
+  }
+  html body #dialog-todo .rem-close {
+    top: max(10px, env(safe-area-inset-top, 0px));
+    right: max(10px, env(safe-area-inset-right, 0px));
+  }
+
+  /* Image editor fullscreen & compact chrome */
+  html body #dialog-image-editor .editor-head {
+    padding: max(10px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) 10px max(12px, env(safe-area-inset-left, 0px));
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  html body #dialog-image-editor .editor-head h3 {
+    font-size: 13.5px;
+    min-width: 0;
+  }
+  html body #dialog-image-editor .editor-head-acts .mini-btn {
+    min-height: 34px;
+    padding: 4px 10px;
+  }
+  html body #dialog-image-editor .editor-toolbar {
+    max-height: 112px;
+    overflow-y: auto;
+    padding: 6px max(10px, env(safe-area-inset-right, 0px)) 6px max(10px, env(safe-area-inset-left, 0px));
+    gap: 6px;
+  }
+  html body #dialog-image-editor .editor-tool {
+    min-height: 36px;
+    min-width: 34px;
+    padding: 6px 8px;
+  }
+  html body #dialog-image-editor .editor-canvas-wrap {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
+
+/* 6) Calendar panel (<= 640px & <= 520px): reclaim top chrome, horizontal chips, dot task indicators, single scroll */
+@media (max-width: 640px) {
+  html body #calendar-panel .cal-head {
+    padding: 8px 46px 8px 10px;
+    gap: 6px;
+  }
+  html body #calendar-panel .cal-head-right {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    max-width: 100%;
+    gap: 5px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  html body #calendar-panel .cal-head-right::-webkit-scrollbar { display: none; }
+  html body #calendar-panel .cal-head-right > * { flex-shrink: 0; }
+  html body #calendar-panel .cal-count-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin: 0 0 2px;
+    gap: 6px;
+  }
+  html body #calendar-panel .cal-count-bar::-webkit-scrollbar { display: none; }
+  html body #calendar-panel .cal-holiday-countdown {
+    margin: 0;
+    gap: 4px;
+  }
+  html body #calendar-panel .cal-holiday-all {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 2px;
+  }
+  html body #calendar-panel .cal-holiday-all::-webkit-scrollbar { display: none; }
+  html body #calendar-panel .cal-holiday-chip {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  html body #calendar-panel .cal-day-panel {
+    max-height: none;
+    overflow: visible;
+  }
+  html body #calendar-panel .cal-day-list {
+    overflow: visible;
+  }
+  html body #calendar-panel .cal-day-item .task-actions {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  html body #calendar-panel .cal-day-item .task-actions button {
+    min-height: 34px;
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 560px) {
+  /* Calendar stats 2-column grid */
+  html body #calendar-panel .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  html body #calendar-panel .stats-grid > .stat-tile:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  /* AI settings (#dialog-ai): collapse nested padding & stack provider/persona cards */
+  html body #dialog-ai .dialog-body {
+    padding: 12px 14px 16px;
+    gap: 10px;
+  }
+  html body #dialog-ai .dialog-body > details.sec {
+    padding: 8px 10px;
+    margin-bottom: 4px;
+  }
+  html body #dialog-ai .sec > .sec-body {
+    padding: 4px 6px 10px;
+  }
+  html body #dialog-ai :is(.ai-provider-item, .ai-persona-item) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 10px;
+  }
+  html body #dialog-ai :is(.ai-provider-item, .ai-persona-item) .meta {
+    white-space: normal;
+    word-break: break-all;
+  }
+  html body #dialog-ai :is(.ai-provider-item, .ai-persona-item) .actions {
+    margin-left: 0;
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  html body #dialog-ai :is(.ai-provider-item, .ai-persona-item) .actions button {
+    height: auto;
+    min-height: 34px;
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+
+  /* Link / Group dialogs: stack .bg-editor-row and .icon-picker vertically */
+  html body .glass-dialog .bg-editor-row {
+    flex-direction: column;
+    gap: 10px;
+  }
+  html body .glass-dialog .bg-editor-preview {
+    width: 100%;
+    height: 112px;
+    flex: none;
+  }
+  html body .glass-dialog .icon-picker {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  html body .glass-dialog .icon-picker-actions {
+    flex-wrap: wrap;
+  }
+
+  /* Council dialog (#dialog-council): wrap headers/concurrency & enlarge delete button */
+  html body #dialog-council .council-sec-head {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  html body #dialog-council .council-sec-actions {
+    flex-wrap: wrap;
+  }
+  html body #dialog-council .council-concurrency {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  html body #dialog-council .council-tip-inline {
+    flex: 1 1 100%;
+  }
+  html body #dialog-council .council-member-row {
+    grid-template-columns: 36px minmax(0, 1fr) 36px;
+    align-items: start;
+    gap: 8px;
+  }
+  html body #dialog-council .council-member-del {
+    width: 36px;
+    height: 36px;
+  }
+}
+
+@media (max-width: 540px) {
+  /* Sessions dialog (#dialog-sessions): two-row cards to preserve readable titles */
+  html body #dialog-sessions .dialog-body {
+    padding: 12px 14px 16px;
+  }
+  html body #dialog-sessions .session-row {
+    grid-template-columns: 32px minmax(0, 1fr);
+    row-gap: 8px;
+  }
+  html body #dialog-sessions .session-pin {
+    width: 32px;
+    height: 32px;
+  }
+  html body #dialog-sessions .session-acts {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  html body #dialog-sessions .session-acts .mini-btn {
+    min-height: 34px;
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+
+  /* Gallery dialog (#dialog-gallery): 2-column grid & balanced filter bar */
+  html body #dialog-gallery .dialog-body {
+    padding: 12px;
+  }
+  html body #dialog-gallery .gallery-filters {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  html body #dialog-gallery .gallery-filter {
+    padding: 7px 4px;
+    text-align: center;
+  }
+  html body #dialog-gallery .gallery-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+}
+
+@media (max-width: 520px) {
+  html body #calendar-panel {
+    --cal-cell-min-height: 50px;
+    gap: 6px;
+    padding: max(8px, env(safe-area-inset-top, 0px)) max(6px, env(safe-area-inset-right, 0px)) max(8px, env(safe-area-inset-bottom, 0px)) max(6px, env(safe-area-inset-left, 0px));
+  }
+  html body #calendar-panel .cal-head-left h2 { display: none; }
+  html body #calendar-panel .cal-month-view {
+    padding: 6px 4px;
+    min-height: auto;
+  }
+  html body #calendar-panel .cal-weekdays {
+    gap: 2px;
+    margin-bottom: 4px;
+    font-size: 11px;
+  }
+  html body #calendar-panel .cal-grid {
+    gap: 2px;
+    min-height: calc(6 * var(--cal-cell-min-height) + 5 * 2px);
+  }
+  html body #calendar-panel .cal-cell {
+    padding: 3px 2px;
+    gap: 2px;
+    border-radius: 7px;
+  }
+  html body #calendar-panel .cal-cell-top {
+    justify-content: space-between;
+    gap: 2px;
+    min-height: 16px;
+  }
+  html body #calendar-panel .cal-cell .day-num {
+    font-size: 12px;
+    line-height: 1.2;
+  }
+  html body #calendar-panel .cal-cell-weather {
+    position: static;
+    font-size: 10px;
+    line-height: 1;
+    opacity: 0.9;
+    flex-shrink: 0;
+  }
+  html body #calendar-panel .cal-cell-count { display: none; }
+  html body #calendar-panel .cal-cell-fest {
+    font-size: 9px;
+    padding: 0 3px;
+    line-height: 1.25;
+  }
+  html body #calendar-panel .cal-cell .day-tasks {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 3px;
+    margin-top: auto;
+    padding-top: 2px;
+  }
+  html body #calendar-panel .cal-cell .day-task {
+    width: 6px;
+    height: 6px;
+    min-width: 6px;
+    padding: 0;
+    border-radius: 50%;
+    font-size: 0;
+    color: transparent;
+    overflow: hidden;
+  }
+  html body #calendar-panel .cal-cell .more {
+    font-size: 8.5px;
+    line-height: 1;
+  }
+}
+
+@media (max-width: 480px) {
+  html body #dialog-settings .sec > summary {
+    padding: 12px 14px;
+  }
+  html body #dialog-settings .sec > *:not(summary) {
+    padding: 4px 12px 14px;
+  }
+  html body #dialog-nav-quick .recent-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  html body #dialog-persona .dialog-body textarea {
+    min-height: 132px;
+  }
+}
+
+/* 7) Touch-device (hover: none / pointer: coarse) visibility & comfortable tap targets across Gallery, Reminders & Settings */
+@media (hover: none), (pointer: coarse) {
+  html body #dialog-gallery .gallery-acts {
+    position: static;
+    opacity: 1;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 6px;
+    padding: 6px 8px 8px;
+    border-top: 1px solid var(--ui-border, rgba(127, 127, 127, 0.16));
+  }
+  html body #dialog-gallery .gallery-acts .mini-btn {
+    min-height: 32px;
+    min-width: 32px;
+    padding: 4px 8px;
+    font-size: 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  html body #dialog-gallery .gallery-sel-thumb-x {
+    opacity: 1;
+    width: 28px;
+    height: 28px;
+    font-size: 15px;
+  }
+  html body #dialog-gallery .gen-card-acts {
+    opacity: 1;
+    flex-wrap: wrap;
+  }
+  html body #dialog-gallery .gen-card-acts :is(.mini-btn, a.mini-btn) {
+    min-height: 34px;
+    min-width: 34px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Reminders tap targets */
+  html body #dialog-todo .rem-item {
+    grid-template-columns: 36px 1fr 36px;
+    column-gap: 8px;
+  }
+  html body #dialog-todo .rem-radio {
+    margin: 2px auto 0;
+  }
+  html body #dialog-todo .rem-radio::before {
+    content: "";
+    position: absolute;
+    inset: -8px;
+  }
+  html body #dialog-todo .rem-info {
+    width: 36px;
+    height: 36px;
+  }
+  html body #dialog-todo .rem-mini-btn {
+    width: 36px;
+    height: 36px;
+  }
+  html body #dialog-todo .rem-x {
+    width: 34px;
+    height: 34px;
+  }
+
+  /* Settings tap targets */
+  html body #dialog-settings .city-chip .x {
+    width: 28px;
+    height: 28px;
+    font-size: 13px;
+  }
+  html body #dialog-settings .storage-table td:nth-child(4) :is(.mini-btn, a.mini-btn) {
+    height: auto;
+    min-height: 34px;
+    padding: 4px 10px;
+    font-size: 12px;
+  }
+}

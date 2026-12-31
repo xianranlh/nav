@@ -21,17 +21,31 @@
     const badgeEl = $("#todo-badge");
     const detailDlg = $("#dialog-rem-detail");
     const detailBody = $("#rem-detail-body");
+    const shell = dlg.querySelector(".reminders-shell");
+    const sidebarToggle = $("#rem-sidebar-toggle");
+    const sidebarBackdrop = $("#rem-sidebar-backdrop");
 
     const LIST_COLORS = ["#ff6b8a", "#ff9f0a", "#ffd60a", "#30d158", "#0a84ff", "#7c83fa", "#bf5af2", "#8e8e93"];
     let editingListId = null; // 当前编辑列表的 id（null = 新建）
     let openDetailId = null;
 
+    function isCoarseTouch() {
+      return Boolean(window.matchMedia?.("(hover: none) and (pointer: coarse)")?.matches);
+    }
+
+    function setRemSidebar(openState) {
+      const next = Boolean(openState);
+      if (shell) shell.dataset.remSidebar = next ? "open" : "closed";
+      sidebarToggle?.setAttribute("aria-expanded", String(next));
+    }
+
     function open() {
       if (!window.Todo) return;
       if (!Todo.__loaded) { Todo.load(); Todo.__loaded = true; }
+      setRemSidebar(false);
       render();
       Dlg.open(dlg);
-      setTimeout(() => addInput?.focus(), 80);
+      setTimeout(() => { if (!isCoarseTouch()) addInput?.focus(); }, 80);
     }
 
     function syncBadge() {
@@ -379,6 +393,13 @@
     // -------- 事件绑定 --------
     $("#btn-todo").addEventListener("click", open);
 
+    sidebarToggle?.addEventListener("click", () => {
+      const isOpen = shell?.dataset.remSidebar === "open";
+      setRemSidebar(!isOpen);
+    });
+    sidebarBackdrop?.addEventListener("click", () => setRemSidebar(false));
+    dlg.addEventListener("close", () => setRemSidebar(false));
+
     // 侧边栏点击：切列表
     dlg.addEventListener("click", (e) => {
       const tile = e.target.closest("[data-list-id]");
@@ -387,17 +408,19 @@
         Todo.data.activeFilter = ""; // 切列表时清搜索
         searchInput.value = "";
         window.NavSearch?.sync(searchInput);
+        setRemSidebar(false);
         closeDetail();
         render();
       }
     });
 
     // 新建列表
-    $("#rem-add-list").addEventListener("click", () => openListEditor(null));
+    $("#rem-add-list").addEventListener("click", () => { setRemSidebar(false); openListEditor(null); });
 
     // 📋 从模板创建列表
     const dlgTpl = $("#dialog-rem-tpl");
     $("#rem-tpl").addEventListener("click", () => {
+      setRemSidebar(false);
       const grid = $("#rem-tpl-grid");
       grid.innerHTML = Todo.TEMPLATES.map((t) => `
         <button type="button" class="rem-tpl-card" data-tpl="${escapeAttr(t.id)}" style="--tpl-color:${t.color}">
@@ -420,6 +443,7 @@
     const aiPrompt = $("#rem-ai-prompt");
     const aiStatus = $("#rem-ai-status");
     $("#rem-ai-gen").addEventListener("click", () => {
+      setRemSidebar(false);
       if (!window.AI || !AI.AIStore?.currentProvider?.()) {
         toast("请先到 AI 设置里配好供应商再用 ✨ AI 生成");
         return;
@@ -427,7 +451,7 @@
       aiPrompt.value = "";
       aiStatus.hidden = true;
       Dlg.open(dlgAiGen);
-      setTimeout(() => aiPrompt.focus(), 50);
+      setTimeout(() => { if (!isCoarseTouch()) aiPrompt.focus(); }, 50);
     });
     // 示例 chip 点击填入 prompt
     dlgAiGen.addEventListener("click", (e) => {

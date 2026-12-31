@@ -1698,7 +1698,7 @@ html body .priority-dialog.is-adding .priority-board { flex-basis: 200px; }
   }
 }
 
-@media (max-width: 639px) {
+@media (max-width: 640px) {
   html body .app.nav-focused {
     padding: 10px 14px max(76px, calc(66px + env(safe-area-inset-bottom, 0px)));
     gap: 10px;
@@ -1745,7 +1745,8 @@ html body .priority-dialog.is-adding .priority-board { flex-basis: 200px; }
     max-width: none;
     height: 100dvh;
     max-height: 100dvh;
-    border-radius: 0;
+    border-radius: 0 !important;
+    border: 0 !important;
   }
 }
 
@@ -1764,6 +1765,16 @@ html body .priority-dialog.is-adding .priority-board { flex-basis: 200px; }
     border-radius: 0 !important;
     border: 0 !important;
     z-index: 2200 !important;
+  }
+  html body #ai-panel[data-vv-active="true"],
+  html body #ai-panel.is-docked[data-vv-active="true"],
+  html body #ai-panel.is-expanded[data-vv-active="true"],
+  html body #ai-panel.is-docked.is-expanded[data-vv-active="true"],
+  html body.wing-overlay-ai #ai-panel[data-vv-active="true"] {
+    top: var(--ai-vv-top, 0px) !important;
+    bottom: auto !important;
+    height: var(--ai-vvh, 100dvh) !important;
+    max-height: var(--ai-vvh, 100dvh) !important;
   }
 }
 
@@ -1788,4 +1799,326 @@ html body .priority-dialog.is-adding .priority-board { flex-basis: 200px; }
   .nav-mini-eq i,
   #nav-mini-player.is-loading #nav-mini-play::after { animation: none !important; }
   .nav-mini-progress-bar { will-change: auto; }
+}
+
+/* ===== Mobile Touch & Safe-area Layer (Pod 1) ===== */
+
+/* P0-3: Keep engine tabs centered on desktop, start-aligned on overflow so first tab ("百度") is always reachable */
+html body .nav-focused .engine-tabs {
+  justify-content: safe center;
+}
+
+@supports not (justify-content: safe center) {
+  @media (max-width: 560px) {
+    html body .nav-focused .engine-tabs {
+      justify-content: flex-start;
+    }
+  }
+}
+
+/* P1-8 / P2-6: Safe-area inset compensation for app shell & offline banner (no-op when insets are 0px on desktop) */
+html body .app.nav-focused {
+  padding-top: calc(14px + env(safe-area-inset-top, 0px));
+  padding-left: max(28px, calc(14px + env(safe-area-inset-left, 0px)));
+  padding-right: max(28px, calc(14px + env(safe-area-inset-right, 0px)));
+}
+
+html body #offline-banner {
+  padding-top: calc(9px + env(safe-area-inset-top, 0px));
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+
+@media (max-width: 1079px) {
+  html body:is(.wing-music-docked, .wing-ai-docked, .wings-both-docked) .app.nav-focused {
+    padding-left: max(20px, env(safe-area-inset-left, 0px));
+    padding-right: max(20px, env(safe-area-inset-right, 0px));
+  }
+}
+
+/* P0-1 / P0-2: Prevent iOS Safari auto-zoom (<16px) on home search & filter inputs */
+@media (max-width: 760px), (hover: none) and (pointer: coarse) {
+  html body .nav-focused .nav-control-actions .filter-wrap .nav-search__input,
+  html body .app.nav-focused .nav-search.nav-search--primary > input.nav-search__input {
+    font-size: 16px;
+  }
+}
+
+/* P2-8: Subtle right-edge scroll hint for horizontally scrollable quick links on narrow/touch devices */
+@media (max-width: 760px), (hover: none) {
+  html body .nav-focused #nav-quick-links {
+    padding-right: 18px;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent 100%);
+    mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent 100%);
+  }
+}
+
+/* P1-1 / P1-2 / P1-7 / P2-7: Narrow sticky bar legibility, safe scroll anchor, focus fit & low-end GPU relief */
+@media (max-width: 760px) {
+  html body .nav-focused .nav-control-bar,
+  html[data-visual-theme] body .nav-focused .nav-control-bar {
+    padding-top: calc(8px + env(safe-area-inset-top, 0px));
+    padding-inline: 4px;
+    background: color-mix(in srgb, var(--ui-surface) 90%, transparent);
+    backdrop-filter: blur(8px) saturate(1.15);
+    -webkit-backdrop-filter: blur(8px) saturate(1.15);
+  }
+  html body .nav-focused .nav-control-actions .filter-wrap.nav-search,
+  html[data-visual-theme] body .nav-focused .nav-control-actions .filter-wrap.nav-search,
+  html body .nav-focused .nav-control-actions .filter-wrap.nav-search:focus-within,
+  html[data-visual-theme] body .nav-focused .nav-control-actions .filter-wrap.nav-search:focus-within {
+    flex: 1 1 100px;
+    width: auto;
+    min-width: 0;
+  }
+  html body .nav-focused .group {
+    scroll-margin-top: calc(96px + env(safe-area-inset-top, 0px));
+  }
+  html body .nav-focused .cards .card,
+  html[data-visual-theme] body .nav-focused .cards .card,
+  html body .nav-focused .nav-header-tools .topbar-btn,
+  html[data-visual-theme] body .nav-focused .nav-header-tools .topbar-btn {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+/* P1-8 / P2-5 / P2-6 & single-row mobile header alignment at <=640px */
+@media (max-width: 640px) {
+  html body .app.nav-focused {
+    padding-top: calc(10px + env(safe-area-inset-top, 0px));
+    padding-left: max(14px, env(safe-area-inset-left, 0px));
+    padding-right: max(14px, env(safe-area-inset-right, 0px));
+    padding-bottom: max(76px, calc(66px + env(safe-area-inset-bottom, 0px)));
+  }
+  html body .app.nav-focused > .header-bar,
+  html[data-visual-theme] body .app.nav-focused > .header-bar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    text-align: left;
+    gap: 6px;
+  }
+  html body .nav-focused #hitokoto {
+    display: none;
+  }
+  html body .toast {
+    bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+    max-width: calc(100vw - 28px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+    text-align: center;
+  }
+  html body #offline-banner {
+    padding-top: calc(7px + env(safe-area-inset-top, 0px));
+    padding-left: max(10px, env(safe-area-inset-left, 0px));
+    padding-right: max(10px, env(safe-area-inset-right, 0px));
+  }
+}
+
+/* P2-2 / P2-3: Strict 4-col icon tiles & 2-col quick dialog grid on small phones (ordered after 640px rules) */
+@media (max-width: 480px) {
+  html body .nav-focused .cards[data-view="icons"] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  html body #dialog-nav-quick .recent-grid,
+  html body .nav-quick-dialog .recent-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+}
+
+/* P1-3 / P1-4 / P1-5 / P1-6 / P2-1 / P2-4: Touch-only visibility, comfortable hit targets & keyboard guards */
+@media (hover: none) {
+  html body .nav-focused .card {
+    touch-action: manipulation;
+  }
+  html body .nav-focused .card:not(.card-add):hover,
+  html[data-visual-theme] body .nav-focused .card:not(.card-add):hover {
+    transform: none;
+  }
+
+  /* Always reveal hover-only controls on touch screens */
+  html body:not([data-edit="1"]) .nav-focused .group-view {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  html body .nav-focused .group-head .group-toggle {
+    opacity: 0.78;
+  }
+  html body:not([data-edit="1"]) .nav-focused .card.card-add {
+    opacity: 0.65;
+    pointer-events: auto;
+  }
+  html body .nav-focused .card .pin {
+    opacity: 0.6;
+    pointer-events: auto;
+    width: 32px;
+    height: 32px;
+    top: 0;
+    left: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 15px;
+  }
+  html body .nav-focused .card .pin.pinned {
+    opacity: 1;
+  }
+  html body .nav-focused .card .pin:hover {
+    transform: none;
+  }
+  html body .nav-focused .card .del {
+    width: 32px;
+    height: 32px;
+    top: 0;
+    right: 0;
+    padding: 5px;
+    background-clip: content-box;
+    font-size: 13px;
+  }
+  html body[data-edit="1"] .nav-focused .card .del {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  html body .nav-focused .cards:is([data-view="list"], [data-view="details"]) .card:not(.card-add) {
+    padding-right: 40px;
+  }
+  html body[data-edit="1"] .nav-focused .cards:is([data-view="list"], [data-view="details"]) .card:not(.card-add) {
+    padding-right: 74px;
+  }
+  html body .nav-focused .cards:is([data-view="list"], [data-view="details"]) .card .pin,
+  html body .nav-focused .cards:is([data-view="list"], [data-view="details"]) .card .pin:hover {
+    left: auto;
+    right: 4px;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+  html body[data-edit="1"] .nav-focused .cards:is([data-view="list"], [data-view="details"]) .card .pin,
+  html body[data-edit="1"] .nav-focused .cards:is([data-view="list"], [data-view="details"]) .card .pin:hover {
+    right: 38px;
+  }
+  html body .nav-focused .cards:is([data-view="list"], [data-view="details"]) .card .del {
+    right: 4px;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+
+  /* High-frequency touch targets raised to 36-40px */
+  html body .nav-focused .nav-header-tools .topbar-btn,
+  html[data-visual-theme] body .nav-focused .nav-header-tools .topbar-btn {
+    width: 38px;
+    height: 38px;
+    min-width: 38px;
+    min-height: 38px;
+  }
+  html body #nav-tools-open,
+  html[data-visual-theme] body #nav-tools-open {
+    height: 38px;
+    min-height: 38px;
+    padding: 0 9px;
+  }
+  html body .nav-focused .engine-tabs button {
+    min-height: 36px;
+    padding: 6px 11px;
+  }
+  html body .app.nav-focused .nav-search.nav-search--primary .nav-search__submit {
+    height: 36px;
+    min-height: 36px;
+  }
+  html body .nav-focused #nav-quick-tabs button,
+  html body .nav-focused #nav-quick-more {
+    min-height: 36px;
+    padding: 6px 10px;
+  }
+  html body .nav-focused #nav-quick-links a {
+    min-height: 36px;
+    padding: 6px 11px;
+  }
+  html body .nav-focused #group-tabs .group-tab,
+  html[data-visual-theme] body .nav-focused #group-tabs .group-tab {
+    min-height: 36px;
+    padding: 7px 12px;
+  }
+  html body .nav-focused .nav-control-actions .filter-wrap.nav-search,
+  html[data-visual-theme] body .nav-focused .nav-control-actions .filter-wrap.nav-search {
+    height: 36px;
+    min-height: 36px;
+  }
+  html body .nav-focused .nav-control-actions .filter-wrap .nav-search__clear {
+    width: 30px;
+    height: 30px;
+    min-height: 30px;
+    flex-basis: 30px;
+  }
+  html body .nav-focused .nav-control-actions :is(#btn-add, #nav-edit-toggle, #nav-manage-open),
+  html[data-visual-theme] body .nav-focused .nav-control-actions :is(#btn-add, #nav-edit-toggle, #nav-manage-open) {
+    height: 36px;
+    min-height: 36px;
+    padding: 0 10px;
+  }
+  html body .nav-focused .group-actions {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  html body .nav-focused .group-actions button {
+    min-width: 36px;
+    min-height: 36px;
+    padding: 6px 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  html body .nav-focused .group-view .gv-btn {
+    min-width: 32px;
+    min-height: 32px;
+    height: 32px;
+  }
+  html body #nav-mini-player .nav-mini-btn {
+    width: 36px;
+    height: 36px;
+    min-height: 36px;
+  }
+  html body #nav-mini-player #nav-mini-play {
+    width: 40px;
+    height: 36px;
+    min-height: 36px;
+  }
+  html body #nav-mini-player #nav-mini-title {
+    min-height: 36px;
+  }
+
+  /* Prevent accidental soft keyboard on group heading tap while browsing; hide desktop hotkey footer */
+  html body:not([data-edit="1"]) .nav-focused input.group-name {
+    pointer-events: none;
+  }
+  html body .nav-focused #footer-hotkey-hint {
+    display: none;
+  }
+}
+
+/* Fit 5 topbar buttons + "更多" + clock + logo strictly within 347px inner width at 375px viewports */
+@media (hover: none) and (max-width: 430px) {
+  html body .nav-focused .nav-header-actions {
+    gap: 2px;
+  }
+  html body .nav-focused .nav-header-tools {
+    gap: 1px;
+  }
+  html body .nav-focused .nav-header-tools .topbar-btn,
+  html[data-visual-theme] body .nav-focused .nav-header-tools .topbar-btn {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+  }
+  html body #nav-tools-open,
+  html[data-visual-theme] body #nav-tools-open {
+    height: 36px;
+    min-height: 36px;
+    padding: 0 7px;
+  }
+  html body .nav-focused .nav-control-actions :is(#btn-add, #nav-edit-toggle, #nav-manage-open),
+  html[data-visual-theme] body .nav-focused .nav-control-actions :is(#btn-add, #nav-edit-toggle, #nav-manage-open) {
+    padding: 0 8px;
+  }
 }

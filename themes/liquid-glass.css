@@ -189,6 +189,22 @@ html[data-visual-theme="liquid-glass"] body .glass-dialog > :is(form, .dialog-fo
 @media (max-width: 768px) {
   html[data-visual-theme="liquid-glass"] { --lg-blur: 10px; }
   html[data-visual-theme="liquid-glass"] body :is(.glass, .header-bar, #music-panel) { border-radius: 20px; }
+  html[data-visual-theme="liquid-glass"] body dialog.glass-dialog.settings-dialog > .dialog-form {
+    border-radius: 22px 22px 0 0;
+    border-bottom: 0;
+  }
+}
+@media (max-width: 640px) {
+  html[data-visual-theme="liquid-glass"] body.wing-overlay-music #music-panel,
+  html[data-visual-theme="liquid-glass"] body #music-panel.is-docked {
+    border-radius: 0;
+    border: 0;
+  }
+}
+@media (max-width: 600px) {
+  html[data-visual-theme="liquid-glass"] body :is(#dialog-todo, #dialog-image-editor, #dialog-knowledge, .ai-media-preview) > :is(form, .dialog-form, .knowledge-shell) {
+    border-radius: 0;
+  }
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   html[data-visual-theme="liquid-glass"] body :is(.glass, .header-bar, .nav-control-bar, #ai-fab, #music-fab, #music-panel, #ai-panel.is-docked, #nav-mini-player) { background: var(--ui-surface) !important; }
