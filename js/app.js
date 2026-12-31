@@ -284,9 +284,74 @@
     });
   }
 
+  let _recentSaveTimer = null;
+  let _recentUiTimer = null;
+
+  function scheduleRecentPersist() {
+    if (_recentSaveTimer) return;
+    _recentSaveTimer = setTimeout(() => {
+      _recentSaveTimer = null;
+      Store.save();
+    }, 0);
+  }
+
+  function scheduleRecentUiRefresh() {
+    if (_recentUiTimer) return;
+    _recentUiTimer = setTimeout(() => {
+      _recentUiTimer = null;
+      if (typeof UIRecent !== "undefined") UIRecent.refresh();
+    }, 60);
+  }
+
   function recordRecentUsage(link) {
     if (!Layout.recordLinkUsage(link)) return;
-    persistNavNow();
+    // 异步写入并走防抖同步，避免点击卡片时同步打包全量数据并立即 PUT /api/data 抢占带宽
+    scheduleRecentPersist();
+  }
+
+  /** 悬停 / 触摸按下 / 键盘聚焦卡片时预热目标源 DNS+TCP+TLS，缩短点击跳转延迟 */
+  const _warmedLinkOrigins = new Set();
+  const MAX_WARMED_LINK_ORIGINS = 16;
+
+  function warmLinkOrigin(href) {
+    if (!href || _warmedLinkOrigins.size >= MAX_WARMED_LINK_ORIGINS) return;
+    let origin;
+    try {
+      const u = new URL(href, location.href);
+      if (u.protocol !== "http:" && u.protocol !== "https:") return;
+      if (u.origin === location.origin) return;
+      origin = u.origin;
+    } catch (_) {
+      return;
+    }
+    if (_warmedLinkOrigins.has(origin)) return;
+    _warmedLinkOrigins.add(origin);
+    const head = document.head;
+    if (!head) return;
+    const dns = document.createElement("link");
+    dns.rel = "dns-prefetch";
+    dns.href = origin;
+    const preconnect = document.createElement("link");
+    preconnect.rel = "preconnect";
+    preconnect.href = origin;
+    head.appendChild(dns);
+    head.appendChild(preconnect);
+  }
+
+  function initCardPreconnectWarmup() {
+    if (initCardPreconnectWarmup._bound) return;
+    initCardPreconnectWarmup._bound = true;
+    const CARD_LINK_SEL = "a.card[href], #nav-quick-links a[href], a.recent-item[href]";
+    const onWarm = (e) => {
+      const a = e.target && e.target.closest ? e.target.closest(CARD_LINK_SEL) : null;
+      if (a && a.href) warmLinkOrigin(a.href);
+    };
+    document.addEventListener("pointerover", (e) => {
+      if (e.pointerType === "touch") return;
+      onWarm(e);
+    }, { passive: true });
+    document.addEventListener("pointerdown", onWarm, { passive: true });
+    document.addEventListener("focusin", onWarm, { passive: true });
   }
 
   /** 同一站点 favicon 请求合并；失败过的 URL 本页内不再反复请求 */
@@ -707,10 +772,14 @@
     a.appendChild(pin);
     if (link.pinned) a.classList.add("pinned");
 
-    // 点击打点
+    // 点击打点（异步落盘与刷新，绝不阻塞浏览器立即发起跳转）
     a.addEventListener("click", () => {
+      if (a.target === "_self" && window.SakuraRemote?.isRemote?.()) {
+        Layout.recordLinkUsage(link);
+        return;
+      }
       recordRecentUsage(link);
-      if (typeof UIRecent !== "undefined") UIRecent.refresh();
+      scheduleRecentUiRefresh();
     });
 
     // 图标渲染
@@ -3222,6 +3291,7 @@
 
     render();
     Filter.apply();
+    initCardPreconnectWarmup();
     schedulePrefetchLinkIcons();
 
     Sakura.init({

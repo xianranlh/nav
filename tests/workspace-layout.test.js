@@ -757,7 +757,7 @@ test("index.html and sw.js remove all pet references, expose wing labels, and un
   assert.doesNotMatch(html, /pet-widget\.css|id="btn-pet"|pet\.html|js\/pet-/i);
   assert.doesNotMatch(sw, /pet\.html|pet-studio|pet-widget|styles\/pet\.css|js\/pet-|assets\/pet\//i);
 
-  assert.match(sw, /const VERSION = "20261231-tips-v2";/);
+  assert.match(sw, /const VERSION = "20261231-fastnav-v1";/);
   assert.match(sw, /const CACHE_VERSION = VERSION;/);
 
   // #music-fab & #ai-fab preserve SVG ui-ico and add .wing-fab-label
@@ -768,7 +768,7 @@ test("index.html and sw.js remove all pet references, expose wing labels, and un
   assert.match(aiFabBlock, /class="ai-fab-icon ui-ico"/);
   assert.match(aiFabBlock, /<span class="wing-fab-label">AI 对话<\/span>/);
 
-  // All updated static resources carry ?v=20261231-tips-v2
+  // All updated static resources carry ?v=20261231-fastnav-v1
   const versionedAssets = [
     "styles.css",
     "styles/knowledge.css",
@@ -809,8 +809,8 @@ test("index.html and sw.js remove all pet references, expose wing labels, and un
   ];
   for (const asset of versionedAssets) {
     assert.ok(
-      html.includes(`${asset}?v=20261231-tips-v2`),
-      `index.html should version ${asset} to 20261231-tips-v2`,
+      html.includes(`${asset}?v=20261231-fastnav-v1`),
+      `index.html should version ${asset} to 20261231-fastnav-v1`,
     );
   }
 

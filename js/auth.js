@@ -32,6 +32,9 @@
   }
 
   function clearToken() {
+    ssoIssuedAt = 0;
+    ssoHosts = [];
+    ssoInFlight = null;
     try { localStorage.removeItem(TOKEN_KEY); } catch (_) {}
     try { sessionStorage.removeItem(TOKEN_KEY); } catch (_) {}
   }
@@ -72,6 +75,7 @@
     }
     clearToken();
     writeToken({ token: j.token, expiresAt: j.expiresAt, user: j.user }, remember);
+    ssoIssuedAt = Date.now();
     return { ok: true, user: j.user };
   }
 
@@ -85,19 +89,43 @@
     clearToken();
   }
 
-  let ssoHosts = [];
+  const SSO_FRESH_MS = 6 * 60 * 60 * 1000;
+  const SSO_BACKGROUND_REFRESH_MS = 5 * 60 * 1000;
+  const SSO_CLICK_TIMEOUT_MS = 1500;
 
-  /** 向部署配置指定的域签发 SSO cookie。 */
-  async function issueSso() {
-    if (!getToken()) return false;
-    try {
-      const r = await fetch("/api/sso/issue");
-      if (!r.ok) return false;
-      const data = await r.json();
-      ssoHosts = Array.isArray(data.hosts) ? data.hosts.filter((h) => typeof h === "string") : [];
-      return true;
-    } catch (_) {
-      return false;
+  let ssoHosts = [];
+  let ssoIssuedAt = 0;
+  let ssoInFlight = null;
+
+  function isSsoFresh() {
+    return !!getToken() && ssoIssuedAt > 0 && (Date.now() - ssoIssuedAt) < SSO_FRESH_MS;
+  }
+
+  /** 向部署配置指定的域签发 SSO cookie（并发调用复用同一请求）。 */
+  function issueSso() {
+    if (!getToken()) return Promise.resolve(false);
+    if (ssoInFlight) return ssoInFlight;
+    ssoInFlight = (async () => {
+      try {
+        const r = await fetch("/api/sso/issue");
+        if (!r.ok) return false;
+        const data = await r.json();
+        ssoHosts = Array.isArray(data.hosts) ? data.hosts.filter((h) => typeof h === "string") : [];
+        ssoIssuedAt = Date.now();
+        return true;
+      } catch (_) {
+        return false;
+      } finally {
+        ssoInFlight = null;
+      }
+    })();
+    return ssoInFlight;
+  }
+
+  function refreshSsoInBackgroundIfNeeded() {
+    if (!getToken()) return;
+    if (ssoIssuedAt === 0 || (Date.now() - ssoIssuedAt) >= SSO_BACKGROUND_REFRESH_MS) {
+      issueSso().catch(() => {});
     }
   }
 
@@ -115,7 +143,17 @@
 
   async function openLocal(url, target) {
     if (isLocalProxyUrl(url)) {
-      try { await issueSso(); } catch (_) {}
+      if (isSsoFresh()) {
+        // Cookie 有效期 30 天，已签发且新鲜时直接零等待跳转，仅超 5 分钟在后台静默续期
+        refreshSsoInBackgroundIfNeeded();
+      } else if (getToken()) {
+        try {
+          await Promise.race([
+            issueSso(),
+            new Promise((resolve) => setTimeout(resolve, SSO_CLICK_TIMEOUT_MS)),
+          ]);
+        } catch (_) {}
+      }
     }
     if (!target || target === "_self") location.href = url;
     else window.open(url, target, "noopener");
@@ -204,9 +242,16 @@
     _sha256: sha256,
   };
 
-  window.NavSso = { isLocal: isLocalProxyUrl, open: openLocal };
+  window.NavSso = { isLocal: isLocalProxyUrl, open: openLocal, isFresh: isSsoFresh };
 
-  // 捕获本机反代链接点击：先刷新 SSO cookie 再跳转（卡片 / 最近 / 星标共用）
+  // 页面从后台切回时静默续期 SSO cookie，避免点击卡片时再等网络往返
+  if (typeof document !== "undefined" && document.addEventListener) {
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") refreshSsoInBackgroundIfNeeded();
+    });
+  }
+
+  // 捕获本机反代链接点击：仅当 SSO 尚未签发或超期时才阻塞续期；新鲜时直接放行原生 <a> 零等待跳转
   document.addEventListener("click", (e) => {
     if (e.defaultPrevented || e.button !== 0) return;
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -214,6 +259,10 @@
     if (!a) return;
     if (a.hasAttribute("download")) return;
     if (!isLocalProxyUrl(a.href)) return;
+    if (isSsoFresh()) {
+      refreshSsoInBackgroundIfNeeded();
+      return;
+    }
     e.preventDefault();
     openLocal(a.href, a.target || "_self");
   }, true);

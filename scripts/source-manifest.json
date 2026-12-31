@@ -164,6 +164,7 @@
   "tests/ai-tasks.test.js",
   "tests/ai-workspace-arch.test.js",
   "tests/astral-icons.test.js",
+  "tests/card-navigation.test.js",
   "tests/data-sync.test.js",
   "tests/desktop-app.test.js",
   "tests/dialog.test.js",
