@@ -757,7 +757,7 @@ test("index.html and sw.js remove all pet references, expose wing labels, and un
   assert.doesNotMatch(html, /pet-widget\.css|id="btn-pet"|pet\.html|js\/pet-/i);
   assert.doesNotMatch(sw, /pet\.html|pet-studio|pet-widget|styles\/pet\.css|js\/pet-|assets\/pet\//i);
 
-  assert.match(sw, /const VERSION = "20261231-card-hover-v1";/);
+  assert.match(sw, /const VERSION = "20261231-tips-v2";/);
   assert.match(sw, /const CACHE_VERSION = VERSION;/);
 
   // #music-fab & #ai-fab preserve SVG ui-ico and add .wing-fab-label
@@ -768,7 +768,7 @@ test("index.html and sw.js remove all pet references, expose wing labels, and un
   assert.match(aiFabBlock, /class="ai-fab-icon ui-ico"/);
   assert.match(aiFabBlock, /<span class="wing-fab-label">AI 对话<\/span>/);
 
-  // All updated static resources carry ?v=20261231-card-hover-v1
+  // All updated static resources carry ?v=20261231-tips-v2
   const versionedAssets = [
     "styles.css",
     "styles/knowledge.css",
@@ -809,8 +809,8 @@ test("index.html and sw.js remove all pet references, expose wing labels, and un
   ];
   for (const asset of versionedAssets) {
     assert.ok(
-      html.includes(`${asset}?v=20261231-card-hover-v1`),
-      `index.html should version ${asset} to 20261231-card-hover-v1`,
+      html.includes(`${asset}?v=20261231-tips-v2`),
+      `index.html should version ${asset} to 20261231-tips-v2`,
     );
   }
 
@@ -1239,5 +1239,19 @@ test("minimalist layout enforces flush sidebars, frameless header, collapsible l
     navCss,
     /html body \.nav-focused \.cards\s*\{[\s\S]*?content-visibility:\s*visible;[\s\S]*?contain-intrinsic-size:\s*none;/,
     "navigation-home.css must keep .cards paint containment visible for hover lifts",
+  );
+
+  // Card action tooltips & panel edge tooltips must not be clipped by overflow:hidden or panel edges
+  assert.match(baseCss, /\.card\s*\{[^}]*overflow:\s*visible;/, ".card must use overflow:visible so .pin/.del tooltips are not clipped");
+  assert.match(baseCss, /\.card:hover,\s*\.card:focus-within\s*\{[^}]*z-index:\s*4;/, "hovered/focused cards must raise z-index so corner tooltips float above neighbor cards");
+  assert.match(baseCss, /\.card \.pin\[data-tip\]::after[\s\S]*?#ai-sidebar-toggle\[data-tip\]::after\s*\{[^}]*left:\s*0;/);
+  assert.match(baseCss, /\.card \.del\[data-tip\]::after[\s\S]*?\.rem-sb-actions \[data-tip\]::after[\s\S]*?\.rem-main-actions \[data-tip\]::after[\s\S]*?right:\s*0;/);
+  assert.match(baseCss, /\.ai-foot \[data-tip\]::after,\s*\.ai-sidebar-footer \[data-tip\]::after\s*\{[^}]*bottom:\s*calc\(100% \+ 8px\)/);
+  assert.match(baseCss, /\.ai-foot #ai-send\[data-tip\]::after[\s\S]*?right:\s*0;/);
+  const mpCss = fs.readFileSync(path.join(ROOT, "styles/music-player.css"), "utf8");
+  assert.match(
+    mpCss,
+    /html\[data-visual-theme="dark-minimal"\] \.ai-foot \[data-tip\]::before[\s\S]*?\.ai-sidebar-footer \[data-tip\]::before[\s\S]*?\.ai-fab\[data-tip\]::before[\s\S]*?border-bottom-color:\s*transparent;/,
+    "dark-minimal must preserve downward-pointing arrows on upward AI tooltips",
   );
 });

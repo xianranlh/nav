@@ -57,7 +57,10 @@ html[data-visual-theme="dark-minimal"] [data-tip]::before {
   border-bottom-color: rgba(18, 20, 26, 0.96);
 }
 html[data-visual-theme="dark-minimal"] .music-controls [data-tip]::before,
-html[data-visual-theme="dark-minimal"] .music-fab[data-tip]::before {
+html[data-visual-theme="dark-minimal"] .music-fab[data-tip]::before,
+html[data-visual-theme="dark-minimal"] .ai-foot [data-tip]::before,
+html[data-visual-theme="dark-minimal"] .ai-sidebar-footer [data-tip]::before,
+html[data-visual-theme="dark-minimal"] .ai-fab[data-tip]::before {
   border-bottom-color: transparent;
   border-top-color: rgba(18, 20, 26, 0.96);
 }

@@ -814,9 +814,13 @@ body.has-bg {
   color: var(--text);
   cursor: pointer;
   transition: transform 0.25s, background 0.25s, box-shadow 0.25s;
-  overflow: hidden;
+  overflow: visible;
   backdrop-filter: blur(8px);
   isolation: isolate;
+}
+.card:hover,
+.card:focus-within {
+  z-index: 4;
 }
 
 /* ===================== 卡片/分组自定义背景层 ===================== */
@@ -899,6 +903,7 @@ body.has-bg {
   content: "";
   position: absolute;
   inset: 0;
+  border-radius: inherit;
   background: radial-gradient(120px 60px at 50% 0%, rgba(255, 255, 255, 0.5), transparent 70%);
   pointer-events: none;
   opacity: 0.6;
@@ -8095,75 +8100,165 @@ h1, h2, h3, .greet h1, .dialog-header h3, .music-title {
   opacity: 1;
   transform: translate(-50%, 0);
 }
-/* 贴右边缘时提示靠右，避免被裁切 */
+/* 贴左边缘时提示靠左，避免被容器左边界裁切 */
+.card .pin[data-tip]::after,
+.ai-head-primary [data-tip]:first-child::after,
+#ai-sidebar-toggle[data-tip]::after {
+  left: 0;
+  right: auto;
+  transform: translate(0, 4px);
+}
+.card .pin[data-tip]:is(:hover, :focus-visible)::after,
+.ai-head-primary [data-tip]:first-child:is(:hover, :focus-visible)::after,
+#ai-sidebar-toggle[data-tip]:is(:hover, :focus-visible)::after {
+  transform: translate(0, 0);
+}
+.card .pin[data-tip]::before,
+.ai-head-primary [data-tip]:first-child::before,
+#ai-sidebar-toggle[data-tip]::before {
+  left: 8px;
+  right: auto;
+  transform: translate(0, 4px);
+}
+.card .pin[data-tip]:is(:hover, :focus-visible)::before,
+.ai-head-primary [data-tip]:first-child:is(:hover, :focus-visible)::before,
+#ai-sidebar-toggle[data-tip]:is(:hover, :focus-visible)::before {
+  transform: translate(0, 0);
+}
+/* 贴右边缘时提示靠右，避免被容器或视口右边界裁切 */
+.card .del[data-tip]::after,
 .ai-head-primary [data-tip]:last-child::after,
 .ai-close-btn[data-tip]::after,
 .music-close-btn[data-tip]::after,
-.rem-close[data-tip]::after {
+.rem-close[data-tip]::after,
+.dialog-header :is(.close-btn, .icon-btn)[data-tip]::after,
+#cal-close[data-tip]::after,
+.rem-sb-actions [data-tip]::after,
+.rem-main-actions [data-tip]::after,
+.group-view [data-tip]:last-child::after,
+.group-actions [data-tip]:last-child::after {
   left: auto;
   right: 0;
   transform: translate(0, 4px);
 }
-.ai-head-primary [data-tip]:last-child:hover::after,
-.ai-close-btn[data-tip]:hover::after,
-.music-close-btn[data-tip]:hover::after,
-.rem-close[data-tip]:hover::after,
-.ai-head-primary [data-tip]:last-child:focus-visible::after,
-.ai-close-btn[data-tip]:focus-visible::after,
-.music-close-btn[data-tip]:focus-visible::after,
-.rem-close[data-tip]:focus-visible::after {
+.card .del[data-tip]:is(:hover, :focus-visible)::after,
+.ai-head-primary [data-tip]:last-child:is(:hover, :focus-visible)::after,
+.ai-close-btn[data-tip]:is(:hover, :focus-visible)::after,
+.music-close-btn[data-tip]:is(:hover, :focus-visible)::after,
+.rem-close[data-tip]:is(:hover, :focus-visible)::after,
+.dialog-header :is(.close-btn, .icon-btn)[data-tip]:is(:hover, :focus-visible)::after,
+#cal-close[data-tip]:is(:hover, :focus-visible)::after,
+.rem-sb-actions [data-tip]:is(:hover, :focus-visible)::after,
+.rem-main-actions [data-tip]:is(:hover, :focus-visible)::after,
+.group-view [data-tip]:last-child:is(:hover, :focus-visible)::after,
+.group-actions [data-tip]:last-child:is(:hover, :focus-visible)::after {
   transform: translate(0, 0);
 }
+.card .del[data-tip]::before,
 .ai-head-primary [data-tip]:last-child::before,
 .ai-close-btn[data-tip]::before,
 .music-close-btn[data-tip]::before,
-.rem-close[data-tip]::before {
+.rem-close[data-tip]::before,
+.dialog-header :is(.close-btn, .icon-btn)[data-tip]::before,
+#cal-close[data-tip]::before,
+.rem-sb-actions [data-tip]::before,
+.rem-main-actions [data-tip]::before,
+.group-view [data-tip]:last-child::before,
+.group-actions [data-tip]:last-child::before {
   left: auto;
-  right: 10px;
+  right: 8px;
   transform: translate(0, 4px);
 }
-.ai-head-primary [data-tip]:last-child:hover::before,
-.ai-close-btn[data-tip]:hover::before,
-.music-close-btn[data-tip]:hover::before,
-.rem-close[data-tip]:hover::before,
-.ai-head-primary [data-tip]:last-child:focus-visible::before,
-.ai-close-btn[data-tip]:focus-visible::before,
-.music-close-btn[data-tip]:focus-visible::before,
-.rem-close[data-tip]:focus-visible::before {
+.card .del[data-tip]:is(:hover, :focus-visible)::before,
+.ai-head-primary [data-tip]:last-child:is(:hover, :focus-visible)::before,
+.ai-close-btn[data-tip]:is(:hover, :focus-visible)::before,
+.music-close-btn[data-tip]:is(:hover, :focus-visible)::before,
+.rem-close[data-tip]:is(:hover, :focus-visible)::before,
+.dialog-header :is(.close-btn, .icon-btn)[data-tip]:is(:hover, :focus-visible)::before,
+#cal-close[data-tip]:is(:hover, :focus-visible)::before,
+.rem-sb-actions [data-tip]:is(:hover, :focus-visible)::before,
+.rem-main-actions [data-tip]:is(:hover, :focus-visible)::before,
+.group-view [data-tip]:last-child:is(:hover, :focus-visible)::before,
+.group-actions [data-tip]:last-child:is(:hover, :focus-visible)::before {
   transform: translate(0, 0);
 }
-/* 面板 overflow 会裁切：顶栏提示改向下，并提高 head 层级 */
+/* 面板 overflow 会裁切：顶栏提示改向下，并显式 position:relative 确保 z-index 生效 */
 .ai-head,
-.music-head,
+.music-head {
+  position: relative;
+  overflow: visible;
+  z-index: 15;
+}
 .reminders-shell {
   overflow: visible;
   z-index: 2;
+}
+.ai-foot,
+.ai-sidebar-footer {
+  position: relative;
+  overflow: visible;
+  z-index: 4;
 }
 .ai-panel,
 .music-panel {
   /* 保留 hidden 裁切，但允许 tip 溢出到消息区（仍在面板内） */
   overflow: hidden;
 }
-/* 底部输入区提示改向上 */
-.ai-foot [data-tip]::after {
+/* 底部输入区与侧栏底栏提示改向上 */
+.ai-foot [data-tip]::after,
+.ai-sidebar-footer [data-tip]::after {
   top: auto;
   bottom: calc(100% + 8px);
   transform: translate(-50%, -4px);
 }
-.ai-foot [data-tip]::before {
+.ai-foot [data-tip]::before,
+.ai-sidebar-footer [data-tip]::before {
   top: auto;
   bottom: calc(100% + 0px);
   border-bottom-color: transparent;
   border-top-color: rgba(32, 22, 30, 0.92);
   transform: translate(-50%, -4px);
 }
-.ai-foot [data-tip]:hover::after,
-.ai-foot [data-tip]:focus-visible::after {
+.ai-foot [data-tip]:is(:hover, :focus-visible)::after,
+.ai-sidebar-footer [data-tip]:is(:hover, :focus-visible)::after,
+.ai-foot [data-tip]:is(:hover, :focus-visible)::before,
+.ai-sidebar-footer [data-tip]:is(:hover, :focus-visible)::before {
   transform: translate(-50%, 0);
 }
-.ai-foot [data-tip]:hover::before,
-.ai-foot [data-tip]:focus-visible::before {
-  transform: translate(-50%, 0);
+/* 底部贴左/贴右按钮提示水平防裁切（保持向上弹出） */
+.ai-foot #ai-attach-btn[data-tip]::after,
+.ai-sidebar-footer [data-tip]:first-child::after {
+  left: 0;
+  right: auto;
+  transform: translate(0, -4px);
+}
+.ai-foot #ai-attach-btn[data-tip]::before,
+.ai-sidebar-footer [data-tip]:first-child::before {
+  left: 12px;
+  right: auto;
+  transform: translate(0, -4px);
+}
+.ai-foot #ai-send[data-tip]::after,
+.ai-sidebar-footer [data-tip]:last-child::after {
+  left: auto;
+  right: 0;
+  transform: translate(0, -4px);
+}
+.ai-foot #ai-send[data-tip]::before,
+.ai-sidebar-footer [data-tip]:last-child::before {
+  left: auto;
+  right: 12px;
+  transform: translate(0, -4px);
+}
+.ai-foot #ai-attach-btn[data-tip]:is(:hover, :focus-visible)::after,
+.ai-foot #ai-attach-btn[data-tip]:is(:hover, :focus-visible)::before,
+.ai-foot #ai-send[data-tip]:is(:hover, :focus-visible)::after,
+.ai-foot #ai-send[data-tip]:is(:hover, :focus-visible)::before,
+.ai-sidebar-footer [data-tip]:first-child:is(:hover, :focus-visible)::after,
+.ai-sidebar-footer [data-tip]:first-child:is(:hover, :focus-visible)::before,
+.ai-sidebar-footer [data-tip]:last-child:is(:hover, :focus-visible)::after,
+.ai-sidebar-footer [data-tip]:last-child:is(:hover, :focus-visible)::before {
+  transform: translate(0, 0);
 }
 .music-controls [data-tip]::after {
   top: auto;
@@ -8220,6 +8315,7 @@ h1, h2, h3, .greet h1, .dialog-header h3, .music-title {
   border-bottom-color: rgba(18, 14, 22, 0.95);
 }
 [data-theme="dark"] .ai-foot [data-tip]::before,
+[data-theme="dark"] .ai-sidebar-footer [data-tip]::before,
 [data-theme="dark"] .music-controls [data-tip]::before,
 [data-theme="dark"] .ai-fab[data-tip]::before,
 [data-theme="dark"] .music-fab[data-tip]::before {
