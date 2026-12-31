@@ -956,9 +956,44 @@ export function snapshotDatabaseTo(targetPath, { stripKnowledge = false } = {}) 
 export const aiRepository = {
   get(id, userId) { const r = db.prepare("SELECT payload FROM ai_tasks WHERE id=? AND user_id=?").get(id, userId); return r ? JSON.parse(r.payload) : null; },
   byKey(key, userId) { const r = db.prepare("SELECT payload FROM ai_tasks WHERE idempotency_key=? AND user_id=?").get(key, userId); return r ? JSON.parse(r.payload) : null; },
-  list(userId, limit = 30, offset = 0, type = '') { return db.prepare("SELECT payload FROM ai_tasks WHERE user_id=? AND (?='' OR json_extract(payload,'$.type')=?) ORDER BY json_extract(payload,'$.createdAt') DESC,id DESC LIMIT ? OFFSET ?").all(userId, type, type, limit, offset).map(r => JSON.parse(r.payload)); },
+  list(userId, limit = 30, offset = 0, type = '', status = '') {
+    const where = ["user_id=?"];
+    const params = [userId];
+    if (type) {
+      where.push("json_extract(payload,'$.type')=?");
+      params.push(type);
+    }
+    if (status === 'active') where.push("status IN ('queued','submitting','running','saving')");
+    else if (status === 'succeeded') where.push("status = 'succeeded'");
+    else if (status === 'failed') where.push("status IN ('failed','unknown','cancelled','save_failed')");
+    params.push(limit, offset);
+    return db.prepare(`SELECT payload FROM ai_tasks WHERE ${where.join(' AND ')} ORDER BY json_extract(payload,'$.createdAt') DESC,id DESC LIMIT ? OFFSET ?`).all(...params).map(r => JSON.parse(r.payload));
+  },
   active() { return db.prepare("SELECT payload FROM ai_tasks WHERE status IN ('queued','submitting','running','saving')").all().map(r => JSON.parse(r.payload)); },
   save(t) { t.updatedAt = Date.now(); db.prepare("INSERT INTO ai_tasks VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET status=excluded.status,payload=excluded.payload,updated_at=excluded.updated_at").run(t.id,t.userId,t.idempotencyKey,t.status,JSON.stringify(t),t.updatedAt); return t; },
+  remove(id, userId) { return db.prepare("DELETE FROM ai_tasks WHERE id=? AND user_id=?").run(id, userId).changes > 0; },
   asset(id, userId) { const r = db.prepare("SELECT payload FROM ai_assets WHERE id=? AND user_id=?").get(id,userId); return r ? JSON.parse(r.payload) : null; },
   saveAsset(a) { db.prepare("INSERT OR REPLACE INTO ai_assets VALUES (?,?,?)").run(a.id,a.userId,JSON.stringify(a)); return a; },
+  removeAsset(id, userId) { return db.prepare("DELETE FROM ai_assets WHERE id=? AND user_id=?").run(id, userId).changes > 0; },
+  countActiveByType(userId) {
+    const counts = { image: 0, video: 0 };
+    const rows = db.prepare("SELECT json_extract(payload,'$.type') AS type, COUNT(*) AS cnt FROM ai_tasks WHERE user_id=? AND status IN ('queued','submitting','running','saving') GROUP BY json_extract(payload,'$.type')").all(userId);
+    for (const r of rows) {
+      if (r.type === 'image' || r.type === 'video') counts[r.type] = Number(r.cnt) || 0;
+    }
+    return counts;
+  },
+  isAssetReferenced(assetId, userId) {
+    if (!assetId) return false;
+    const rows = db.prepare("SELECT json_extract(payload,'$.referenceIds') AS refs, json_extract(payload,'$.results') AS results FROM ai_tasks WHERE user_id=?").all(userId);
+    for (const r of rows) {
+      try {
+        const refs = r.refs ? JSON.parse(r.refs) : null;
+        if (Array.isArray(refs) && refs.includes(assetId)) return true;
+        const results = r.results ? JSON.parse(r.results) : null;
+        if (Array.isArray(results) && results.some(res => res && res.id === assetId)) return true;
+      } catch (_) {}
+    }
+    return false;
+  },
 };

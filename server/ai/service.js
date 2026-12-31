@@ -31,6 +31,18 @@ export class AIService {
     if (!task) throw fail('任务不存在', 404);
     return task;
   }
+  list(userId, { limit = 30, offset = 0, type = '', status = '' } = {}) {
+    const safeLimit = Math.min(100, Math.max(1, parseInt(limit, 10) || 30));
+    const safeOffset = Math.max(0, parseInt(offset, 10) || 0);
+    const safeType = ['image', 'video'].includes(type) ? type : '';
+    const safeStatus = ['active', 'succeeded', 'failed'].includes(status) ? status : '';
+    return {
+      items: this.repo.list(userId, safeLimit, safeOffset, safeType, safeStatus).map(t => this.public(t)),
+      offset: safeOffset,
+      limit: safeLimit,
+      activeCounts: this.repo.countActiveByType(userId),
+    };
+  }
   create(userId, input) {
     if (!input || typeof input !== 'object') throw fail('任务参数无效');
     const { type, providerId, model, prompt, idempotencyKey, referenceIds = [] } = input;
@@ -85,7 +97,8 @@ export class AIService {
     while (this.running.size < 2 && this.queue.size) {
     const [id, task] = this.queue.entries().next().value;
     this.queue.delete(id);
-    if (this.repo.get(id, task.userId)?.status === 'cancelled') continue;
+    const saved = this.repo.get(id, task.userId);
+    if (!saved || saved.status === 'cancelled') continue;
     const controller = new AbortController();
     this.running.set(task.id, controller);
     this.execute(task, controller).catch(() => {}).finally(() => { this.running.delete(task.id); this.pump(); });
@@ -101,7 +114,8 @@ export class AIService {
   async execute(task, controller) {
     const timer = setTimeout(() => controller.abort(new Error('任务等待超时')), this.timeoutMs);
     try {
-      if (this.repo.get(task.id, task.userId)?.status === 'cancelled') return;
+      const initial = this.repo.get(task.id, task.userId);
+      if (!initial || initial.status === 'cancelled') return;
       const provider = this.provider(task.userId, task.providerId);
       let results = task.pendingResults;
       if (!results) {
@@ -136,14 +150,29 @@ export class AIService {
         if (!Array.isArray(results) || !results.length) throw new Error('上游未返回素材');
         if (!this.update(task, { pendingResults: results, status: 'saving' })) return;
       }
+      const cleanupOrphanAsset = async (asset) => {
+        if (!asset?.id) return;
+        if (!this.repo.isAssetReferenced(asset.id, task.userId)) {
+          this.repo.removeAsset(asset.id, task.userId);
+          await fs.unlink(path.join(this.directory, path.basename(asset.filename))).catch(() => {});
+        }
+      };
       for (let index = task.results.length; index < results.length; index++) {
         controller.signal.throwIfAborted();
         const source = results[index];
         const asset = await this.saveAsset(task.userId, source.dataUrl || source.url, task.type, controller.signal);
-        if (this.closed || this.repo.get(task.id, task.userId)?.status === 'cancelled') return;
+        const latest = this.repo.get(task.id, task.userId);
+        if (this.closed || !latest || latest.status === 'cancelled') {
+          await cleanupOrphanAsset(asset);
+          return;
+        }
         if (task.type === 'image') await this.publishImage(asset, task);
         task.results.push({ id: asset.id, url: '/api/ai/assets/' + asset.id + '/content', mime: asset.mime, revisedPrompt: source.revisedPrompt || '', partial: !!(source.degraded || source.sourceEvent === 'partial') });
-        this.update(task, { status: 'saving' });
+        if (!this.update(task, { status: 'saving' })) {
+          task.results.pop();
+          await cleanupOrphanAsset(asset);
+          return;
+        }
       }
       this.update(task, { status: 'succeeded', pendingResults: null, preview: null, error: null, finishedAt: Date.now() });
     } catch (e) {
@@ -164,6 +193,23 @@ export class AIService {
     this.queue.delete(id);
     this.running.get(id)?.abort();
     return task;
+  }
+  async remove(id, userId) {
+    const task = this.get(id, userId);
+    if (activeStates.has(task.status) || this.queue.has(id) || this.running.has(id)) {
+      this.cancel(id, userId);
+      this.queue.delete(id);
+      this.running.get(id)?.abort();
+    }
+    this.repo.remove(id, userId);
+    for (const res of task.results || []) {
+      if (!res?.id || this.repo.isAssetReferenced(res.id, userId)) continue;
+      const asset = this.repo.asset(res.id, userId);
+      if (!asset) continue;
+      this.repo.removeAsset(asset.id, userId);
+      await fs.unlink(path.join(this.directory, path.basename(asset.filename))).catch(() => {});
+    }
+    return { ok: true, id };
   }
   retry(id, userId, key) {
     const task = this.get(id, userId);

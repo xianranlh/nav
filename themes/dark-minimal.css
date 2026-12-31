@@ -7,11 +7,11 @@ html[data-visual-theme="dark-minimal"] {
 
   --text: #f0f3f8;
   --text-soft: #b8c0cc;
-  --text-faint: #7a8290;
+  --text-faint: #8690a0;
 
   --glass-alpha: 0.18;
-  --glass-bg: rgba(20, 22, 28, 0.72);
-  --glass-border: rgba(255, 255, 255, 0.07);
+  --glass-bg: rgba(20, 22, 28, 0.80);
+  --glass-border: rgba(255, 255, 255, 0.09);
   --glass-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
   --blur: 6px;
 
@@ -69,4 +69,51 @@ html[data-visual-theme="dark-minimal"] .gv-btn.is-active {
   background: var(--accent);
   color: #0e1014;
   box-shadow: none;
+}
+
+/* 极简暗夜贴边侧栏与轻浮控件 */
+html[data-visual-theme="dark-minimal"] body #music-fab,
+html[data-visual-theme="dark-minimal"] body #ai-fab {
+  background: rgba(20, 22, 28, 0.9);
+  color: var(--text);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.36);
+}
+html[data-visual-theme="dark-minimal"] body #music-fab:hover,
+html[data-visual-theme="dark-minimal"] body #ai-fab:hover {
+  background: rgba(28, 31, 39, 0.96);
+  border-color: var(--accent);
+  color: var(--accent-2);
+}
+html[data-visual-theme="dark-minimal"] body #nav-mini-player {
+  background: rgba(20, 22, 28, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+}
+html[data-visual-theme="dark-minimal"] body #music-panel.is-docked,
+html[data-visual-theme="dark-minimal"] body #ai-panel.is-docked {
+  border-radius: 0;
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow: none;
+}
+/* 暗夜极简在浅色系统下同样保持高对比度深色表单与对话子卡 */
+html[data-visual-theme="dark-minimal"] :is(.ai-provider-item, .ai-persona-item, .council-tab, .council-member-row, .council-mode-row) {
+  background: var(--ui-soft);
+  color: var(--ui-text);
+  border-color: var(--ui-border);
+}
+html[data-visual-theme="dark-minimal"] .council-tab.is-active {
+  background: var(--ui-tint);
+  border-color: var(--ui-accent);
+}
+html[data-visual-theme="dark-minimal"] .council-dialog :is(input, select),
+html[data-visual-theme="dark-minimal"] .ai-dialog :is(input, select, textarea) {
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  border-color: var(--ui-border);
+}
+html[data-visual-theme="dark-minimal"] #ai-panel .ai-msg.has-media .ai-bubble > p {
+  background: var(--ui-soft);
+  color: var(--ui-text);
 }

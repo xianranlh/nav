@@ -12,7 +12,7 @@ function walk(local, remote) {
     else if (item.isFile()) add(local + '/' + item.name, remote + '/' + item.name);
   }
 }
-for (const file of ['index.html', 'pet.html', 'styles.css', 'manifest.json', 'sw.js']) add(file, '/usr/share/nginx/html/' + file);
+for (const file of ['index.html', 'styles.css', 'manifest.json', 'sw.js']) add(file, '/usr/share/nginx/html/' + file);
 for (const dir of ['js', 'styles', 'themes', 'assets']) walk(dir, '/usr/share/nginx/html/' + dir);
 for (const file of ['index.js', 'database.js', 'data-routes.js', 'metadata.js', 'music-lx.js', 'music-gd.js', 'music-native.js', 'sso.js', 'package.json']) add('server/' + file, '/app/' + file);
 for (const dir of ['ai', 'knowledge']) walk('server/' + dir, '/app/' + dir);

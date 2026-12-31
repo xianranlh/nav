@@ -202,13 +202,6 @@ test("four visual themes keep accent tokens and product-specific control radii",
   assert.match(paper, /\.search-form/);
 });
 
-test("pet page stylesheet exposes focus-visible for primary controls", () => {
-  const css = fs.readFileSync("styles/pet.css", "utf8");
-  assert.match(css, /\.back-link:focus-visible/);
-  assert.match(css, /\.icon-chip:focus-visible/);
-  assert.match(css, /outline:\s*2px\s+solid\s+var\(--pk/);
-});
-
 
 test("homepage shell uses responsive app gap tokens and toolbar grid", () => {
   const css = fs.readFileSync("styles.css", "utf8");

@@ -2,11 +2,19 @@
 (function () {
   'use strict';
   async function request(path, body) {
-    const response = await fetch('/api/ai/' + path, {
-      credentials: 'same-origin', ...(body === undefined ? {} : {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-      }),
-    });
+    const options = { credentials: 'same-origin' };
+    if (body && typeof body === 'object' && body.__method) {
+      options.method = body.__method;
+      if (body.body !== undefined) {
+        options.headers = { 'Content-Type': 'application/json' };
+        options.body = JSON.stringify(body.body);
+      }
+    } else if (body !== undefined) {
+      options.method = 'POST';
+      options.headers = { 'Content-Type': 'application/json' };
+      options.body = JSON.stringify(body);
+    }
+    const response = await fetch('/api/ai/' + path, options);
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || '任务服务暂不可用');
     return data;
@@ -16,7 +24,12 @@
   });
   window.AITasks = {
     request, readFile,
-    list: (offset = 0, type = '') => request('tasks?limit=30&offset=' + offset + '&type=' + encodeURIComponent(type)),
+    list: (offset = 0, type = '', status = '') => {
+      let query = 'tasks?limit=30&offset=' + offset + '&type=' + encodeURIComponent(type);
+      if (status && status !== 'all') query += '&status=' + encodeURIComponent(status);
+      return request(query);
+    },
+    get: id => request('tasks/' + encodeURIComponent(id)),
     create: data => request('tasks', data),
     async generate(options, edit = false) {
       options.signal?.throwIfAborted();
@@ -36,7 +49,7 @@
           const t = await request('tasks/' + task.id);
           if (t.preview) options.onPartial?.({ b64: t.preview.split(',')[1] });
           if (t.status === 'succeeded') return await Promise.all(t.results.map(async a => {
-            const r = await fetch(a.url); if (!r.ok) throw new Error('素材读取失败');
+            const r = await fetch(a.url, { credentials: 'same-origin' }); if (!r.ok) throw new Error('素材读取失败');
             return { dataUrl: await readFile(await r.blob()), revisedPrompt: a.revisedPrompt, sourceEvent: a.partial ? 'partial' : 'final' };
           }));
           if (!['queued','submitting','running','saving'].includes(t.status)) throw new Error(t.error || '任务未完成，可在生图记录中查看');
@@ -46,6 +59,7 @@
     },
     cancel: id => request('tasks/' + encodeURIComponent(id) + '/cancel', {}),
     retry: (id, key) => request('tasks/' + encodeURIComponent(id) + '/retry', { idempotencyKey: key }),
+    remove: id => request('tasks/' + encodeURIComponent(id), { __method: 'DELETE' }),
     async upload(source) {
       let dataUrl = source;
       if (source instanceof Blob) dataUrl = await readFile(source);

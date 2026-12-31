@@ -61,6 +61,7 @@ async function fixture(options = {}) {
 test('hydration does not echo writes and old servers do not accept new-client drafts', async () => {
   const f = await fixture();
   assert.equal(f.remote.isRemote(), true);
+  assert.equal(f.remote.acceptPetConfig, undefined);
   assert.equal(f.requests.length, 0);
   assert.equal([...f.timers.values()].filter(t => t.ms === 1000).length, 0);
   await f.remote.pushNow();

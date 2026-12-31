@@ -86,6 +86,16 @@
     function render() {
       if (!initialized) return;
       const all = entries();
+      // Expose the open-item count so the home workspace can collapse an empty matrix into a compact strip.
+      if (home) {
+        home.dataset.count = String(all.length);
+        home.classList.toggle("is-empty", all.length === 0);
+      }
+      try {
+        if (typeof window !== "undefined" && typeof window.dispatchEvent === "function" && typeof CustomEvent === "function") {
+          window.dispatchEvent(new CustomEvent("priority-matrix:updated", { detail: { count: all.length } }));
+        }
+      } catch (_) {}
       $("#priority-home-count").textContent = all.length ? `${all.length} 项未完成` : "暂无待办安排";
       homeBoard.innerHTML = QUADRANTS.map(q => {
         const group = all.filter(entry => entry.quadrant === q.id);

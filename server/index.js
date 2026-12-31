@@ -158,6 +158,9 @@ function ensureDir() {
   } catch (_) {}
 }
 
+/** 备份导出 / 导入 / 存储统计覆盖的活跃媒体类别（已下线的旧类别不再打包；旧备份中的条目导入时静默跳过） */
+const MEDIA_BACKUP_CATEGORIES = Object.freeze(["bg", "music", "lrc", "gallery", "ai"]);
+
 function mediaBase(cat) {
   return path.join(DATA_DIR, "media", cat);
 }
@@ -189,15 +192,6 @@ function auth(req, res, next) {
   req.user = sess;
   req.sessionToken = key;
   next();
-}
-
-function petMediaAuth(req, res, next) {
-  const cookieSession = sessionFromSsoCookie(req);
-  if (cookieSession) {
-    req.user = cookieSession;
-    return next();
-  }
-  return auth(req, res, next);
 }
 
 function adminOnly(req, res, next) {
@@ -483,24 +477,6 @@ function handleSingleUpload(uploader) {
 const uploadBg = makeUploader("bg");
 const uploadMusic = makeUploader("music");
 const uploadLrc = makeUploader("lrc");
-const uploadPet = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
-});
-
-function detectPetImage(buffer) {
-  if (!Buffer.isBuffer(buffer) || buffer.length < 12) return null;
-  if (buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
-    return { ext: "png", mime: "image/png" };
-  }
-  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
-    return { ext: "jpg", mime: "image/jpeg" };
-  }
-  if (buffer.subarray(0, 4).toString("ascii") === "RIFF" && buffer.subarray(8, 12).toString("ascii") === "WEBP") {
-    return { ext: "webp", mime: "image/webp" };
-  }
-  return null;
-}
 
 app.get("/healthz", (_req, res) => {
   res.type("text/plain").send("ok\n");
@@ -572,8 +548,7 @@ app.get("/api/storage-stats", auth, (req, res) => {
     let bgFiles = 0;
     let musicFiles = 0;
     let lrcFiles = 0;
-    let petFiles = 0;
-    for (const cat of ["bg", "music", "lrc", "pet", "gallery", "ai"]) {
+    for (const cat of MEDIA_BACKUP_CATEGORIES) {
       const dir = mediaBase(cat);
       if (!fs.existsSync(dir)) continue;
       for (const name of fs.readdirSync(dir)) {
@@ -585,7 +560,6 @@ app.get("/api/storage-stats", auth, (req, res) => {
           if (cat === "bg") bgFiles++;
           else if (cat === "music") musicFiles++;
           else if (cat === "lrc") lrcFiles++;
-          else if (cat === "pet") petFiles++;
         } catch (_) {}
       }
     }
@@ -595,7 +569,7 @@ app.get("/api/storage-stats", auth, (req, res) => {
         appDataJsonBytes: sqlite.appDataBytes,
         mediaMetaRows: sqlite.mediaTableRows,
       },
-      disk: { bgFiles, musicFiles, lrcFiles, petFiles, mediaBytes },
+      disk: { bgFiles, musicFiles, lrcFiles, mediaBytes },
     });
   } catch (e) {
     return res.status(500).json({ error: String(e.message || e) });
@@ -632,7 +606,7 @@ app.put("/api/ai-settings", auth, (req, res) => {
 app.get("/api/inventory", auth, (req, res) => {
   try {
     const keys = getKeyInventory(req.user.userId);
-    const media = { bg: [], music: [], lrc: [], pet: [] };
+    const media = { bg: [], music: [], lrc: [] };
     for (const row of listMediaFiles(req.user.userId)) {
       if (!media[row.category]) continue;
       const fp = safeJoinMedia(row.category, row.filename);
@@ -709,40 +683,6 @@ app.post("/api/media/lrc", auth, handleSingleUpload(uploadLrc), (req, res) => {
   return res.json({ ok: true, url, filename: fn, category: "lrc" });
 });
 
-app.post("/api/media/pet", auth, (req, res) => {
-  uploadPet.single("file")(req, res, (error) => {
-    if (error) {
-      const tooLarge = error?.code === "LIMIT_FILE_SIZE";
-      return res.status(tooLarge ? 413 : 400).json({ error: tooLarge ? "宠物图片不能超过 5 MiB" : "宠物图片上传失败" });
-    }
-    if (!req.file) return res.status(400).json({ error: "无文件" });
-    const detected = detectPetImage(req.file.buffer);
-    if (!detected) return res.status(415).json({ error: "仅支持 PNG、JPEG 或 WebP 图片" });
-    const filename = `${randomUUID()}.${detected.ext}`;
-    const dir = mediaBase("pet");
-    try {
-      fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(path.join(dir, filename), req.file.buffer, { flag: "wx" });
-      recordMediaFile({
-        filename,
-        category: "pet",
-        bytes: req.file.buffer.length,
-        userId: req.user.userId,
-      });
-      return res.json({
-        ok: true,
-        url: `/api/media/file/pet/${encodeURIComponent(filename)}`,
-        filename,
-        category: "pet",
-        mime: detected.mime,
-      });
-    } catch (writeError) {
-      try { fs.unlinkSync(path.join(dir, filename)); } catch (_) {}
-      return res.status(500).json({ error: "宠物图片保存失败" });
-    }
-  });
-});
-
 function sendMedia(cat, req, res) {
   const filePath = safeJoinMedia(cat, req.params.filename);
   if (!filePath) return res.status(400).end();
@@ -761,15 +701,10 @@ app.get("/api/media/file/bg/:filename", (req, res) => sendMedia("bg", req, res))
 app.get("/api/media/file/music/:filename", (req, res) => sendMedia("music", req, res));
 app.get("/api/media/file/lrc/:filename", (req, res) => sendMedia("lrc", req, res));
 app.get("/api/media/file/icon/:filename", (req, res) => sendMedia("icon", req, res));
-app.get("/api/media/file/pet/:filename", petMediaAuth, (req, res) => {
-  const row = getMediaFileRecord(req.params.filename, req.user.userId);
-  if (!row || row.category !== "pet") return res.status(404).end();
-  return sendMedia("pet", req, res);
-});
 
 app.delete("/api/media/file/:category/:filename", auth, (req, res) => {
   const cat = req.params.category;
-  if (cat !== "bg" && cat !== "music" && cat !== "lrc" && cat !== "pet") {
+  if (cat !== "bg" && cat !== "music" && cat !== "lrc") {
     return res.status(400).json({ error: "category 无效" });
   }
   const owned = getMediaFileRecord(req.params.filename, req.user.userId);
@@ -797,7 +732,7 @@ app.get("/api/export", auth, adminOnly, (_req, res) => {
 
     const zip = new AdmZip();
     zip.addLocalFile(dbSnap, "", "sakura.db");
-    for (const cat of ["bg", "music", "lrc", "pet", "gallery", "ai"]) {
+    for (const cat of MEDIA_BACKUP_CATEGORIES) {
       const dir = mediaBase(cat);
       if (!fs.existsSync(dir)) continue;
       for (const name of fs.readdirSync(dir)) {
@@ -831,7 +766,7 @@ app.get("/api/export", auth, adminOnly, (_req, res) => {
       schema: "sakura-nav-backup@1",
       exportedAt: new Date().toISOString(),
       dataDir: DATA_DIR,
-      includes: ["sakura.db", "media/bg/*", "media/music/*", "media/lrc/*", "media/pet/*", "media/gallery/*", "media/ai/*", "music-sources/**"],
+      includes: ["sakura.db", "media/bg/*", "media/music/*", "media/lrc/*", "media/gallery/*", "media/ai/*", "music-sources/**"],
     };
     zip.addFile("manifest.json", Buffer.from(JSON.stringify(manifest, null, 2)));
 
@@ -898,7 +833,7 @@ app.post("/api/import", auth, adminOnly, importUpload.single("file"), (req, res)
     fs.writeFileSync(dbPath, dbEntry.getData());
 
     // 清空并重建媒体目录
-    for (const cat of ["bg", "music", "lrc", "pet", "gallery", "ai"]) {
+    for (const cat of MEDIA_BACKUP_CATEGORIES) {
       const dir = mediaBase(cat);
       if (fs.existsSync(dir)) {
         for (const name of fs.readdirSync(dir)) {
@@ -908,9 +843,10 @@ app.post("/api/import", auth, adminOnly, importUpload.single("file"), (req, res)
         fs.mkdirSync(dir, { recursive: true });
       }
     }
-    let restored = { bg: 0, music: 0, lrc: 0, pet: 0, gallery: 0, ai: 0, musicSources: 0 };
+    let restored = { bg: 0, music: 0, lrc: 0, gallery: 0, ai: 0, musicSources: 0 };
     for (const entry of entries) {
-      const m = /^media\/(bg|music|lrc|pet|gallery|ai)\/(.+)$/.exec(entry.entryName);
+      // 旧版备份可能带有已下线功能的 media/<legacy>/* 条目：不匹配活跃类别即静默跳过，不影响其余恢复。
+      const m = /^media\/(bg|music|lrc|gallery|ai)\/(.+)$/.exec(entry.entryName);
       if (!m) continue;
       const cat = m[1];
       const name = path.basename(m[2]);
@@ -1260,6 +1196,7 @@ app.all(/^\/api\/ai-proxy(\/.*)?$/, (req, res, next) => {
   if (targetAuth) upstreamHeaders["authorization"] = targetAuth;
   // 透传百炼（DashScope）异步生图头：image-synthesis 提交必须带 X-DashScope-Async: enable，否则会被拒
   if (req.headers["x-dashscope-async"]) upstreamHeaders["x-dashscope-async"] = req.headers["x-dashscope-async"];
+  if (req.headers["x-goog-api-key"]) upstreamHeaders["x-goog-api-key"] = req.headers["x-goog-api-key"];
   // 不转发：origin / referer / cookie / accept-encoding（会让 undici 自动解压打乱 content-length）
 
   let body;
@@ -1291,16 +1228,62 @@ app.all(/^\/api\/ai-proxy(\/.*)?$/, (req, res, next) => {
   res.on("close", onClientClose);
 
   const startedAt = Date.now();
+  const allowPrivateProxy = process.env.AI_PROXY_ALLOW_PRIVATE === "1" || Boolean(req.user?.isAdmin);
+  const isCloudMetadataHost = (rawUrl) => {
+    try {
+      const host = new URL(rawUrl).hostname.toLowerCase().replace(/^\[|\]$/g, "");
+      return host === "169.254.169.254" || host === "169.254.170.2" || host === "fd00:ec2::254" || host === "metadata.google.internal";
+    } catch (_) {
+      return true;
+    }
+  };
+  const validateProxyTarget = async (urlStr) => {
+    if (!/^https?:\/\//i.test(urlStr)) return { ok: false, status: 400, error: "代理目标必须是 http(s) URL" };
+    if (isCloudMetadataHost(urlStr)) return { ok: false, status: 403, error: "禁止代理访问云元数据地址" };
+    if (!allowPrivateProxy && !await isSafeHttpUrl(urlStr)) {
+      return { ok: false, status: 403, error: "仅支持公网 HTTP(S) 上游地址" };
+    }
+    return { ok: true };
+  };
+
   console.log(`[ai-proxy] → ${req.method} ${upstreamUrl}  body=${body ? body.length + "B" : "-"}  auth=${targetAuth ? "yes" : "no"}  timeout=${timeoutMs}ms`);
 
   let upstream;
   try {
-    upstream = await fetch(upstreamUrl, {
-      method: req.method,
-      headers: upstreamHeaders,
-      body,
-      signal: ctrl.signal,
-    });
+    let currentUrl = upstreamUrl;
+    const initialOrigin = new URL(currentUrl).origin;
+    for (let hop = 0; hop < 5; hop++) {
+      const check = await validateProxyTarget(currentUrl);
+      if (!check.ok) {
+        clearTimeout(timeoutId);
+        res.off("close", onClientClose);
+        return res.status(check.status).json({ error: check.error });
+      }
+      const hopHeaders = { ...upstreamHeaders };
+      if (new URL(currentUrl).origin !== initialOrigin) {
+        delete hopHeaders.authorization;
+        delete hopHeaders["x-goog-api-key"];
+      }
+      upstream = await fetch(currentUrl, {
+        method: req.method,
+        headers: hopHeaders,
+        body,
+        redirect: "manual",
+        signal: ctrl.signal,
+      });
+      if (upstream.status >= 300 && upstream.status < 400 && upstream.headers.has("location")) {
+        const nextUrl = new URL(upstream.headers.get("location"), currentUrl).href;
+        await upstream.body?.cancel?.().catch(() => {});
+        if (new URL(nextUrl).origin !== initialOrigin && (hopHeaders.authorization || hopHeaders["x-goog-api-key"])) {
+          clearTimeout(timeoutId);
+          res.off("close", onClientClose);
+          return res.status(502).json({ error: "上游接口重定向到其他域名，为防止密钥泄漏已中止转发，请更新供应商 Base URL" });
+        }
+        currentUrl = nextUrl;
+        continue;
+      }
+      break;
+    }
   } catch (e) {
     clearTimeout(timeoutId);
     res.off("close", onClientClose);
@@ -1332,12 +1315,22 @@ app.all(/^\/api\/ai-proxy(\/.*)?$/, (req, res, next) => {
   console.log(`[ai-proxy] ← ${upstream.status} ${upstream.statusText || ""}  (${ms}ms)  content-type=${upCt}  content-length=${upLen}`);
 
   res.status(upstream.status);
+  // 严格响应头白名单：防止上游注入 Set-Cookie / Clear-Site-Data / Cache-Control / Location 等危险头
+  const SAFE_PROXY_HEADERS = new Set([
+    "content-type",
+    "retry-after",
+    "x-request-id",
+    "openai-processing-ms",
+    "openai-version",
+  ]);
   upstream.headers.forEach((v, k) => {
     const lk = k.toLowerCase();
-    // 跳过会和 Node http 自动写入冲突的头
-    if (lk === "transfer-encoding" || lk === "connection" || lk === "content-encoding" || lk === "content-length") return;
+    if (!SAFE_PROXY_HEADERS.has(lk) && !lk.startsWith("x-ratelimit-")) return;
     try { res.setHeader(k, v); } catch (_) {}
   });
+  res.setHeader("Cache-Control", "private, no-store");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Sakura-Proxy-Upstream", "1");
 
   if (!upstream.body) {
     console.log(`[ai-proxy]   (上游 body=null，直接 end)`);
@@ -1371,7 +1364,7 @@ if (SERVE_STATIC) {
     console.warn(`[sakura-data] SERVE_STATIC: 静态目录不存在: ${root}`);
   } else {
     // Only ship public frontend files; the repository also contains databases and server code.
-    const publicFiles = new Set(["/", "/index.html", "/pet.html", "/styles.css", "/manifest.json", "/sw.js"]);
+    const publicFiles = new Set(["/", "/index.html", "/styles.css", "/manifest.json", "/sw.js"]);
     app.use((req, res, next) => {
       if (publicFiles.has(req.path) || /^\/(?:js|styles|themes|assets)\//.test(req.path)) return next();
       return res.sendStatus(404);

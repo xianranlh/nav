@@ -94,10 +94,6 @@
     });
   }
 
-  function emit(name, detail) {
-    try { window.SakuraPetEvents?.emit?.(name, detail || {}); } catch (_) {}
-  }
-
   function node(tag, className, text) {
     const element = document.createElement(tag);
     if (className) element.className = className;
@@ -186,13 +182,11 @@
     if (!dialog.open) return;
     pollTimer = setTimeout(async () => {
       try {
-        const wasIndexing = !!store.status?.indexing;
         const status = await api.status();
         if (!dialog.open) return;
         setStatus(status);
         if (status.indexing) scheduleStatusPoll();
         else {
-          if (wasIndexing) emit("nav:knowledge:index-done", {});
           if (refs.state.dataset.kind === "indexing" && !refs.state.hidden) await loadHome();
           else {
             await loadCollections();
@@ -505,7 +499,6 @@
     const serial = ++requestSerial;
     requestController = new AbortController();
     replaceTextState("loading", "正在打开笔记", "从安全索引中读取 Markdown…" );
-    emit("nav:knowledge:open", { noteId });
     try {
       await api.opened(noteId);
       const note = await api.note(noteId, requestController.signal);
@@ -536,7 +529,6 @@
       loadCollections().catch(() => {});
     } catch (error) {
       if (error?.name === "AbortError" || serial !== requestSerial) return;
-      emit("nav:knowledge:error", { code: error?.code || "KNOWLEDGE_UNAVAILABLE" });
       replaceTextState("error", "无法打开这篇笔记", error?.message || "笔记可能已移动，请重新索引后再试。", {
         label: "返回知识概览",
         run: renderOverview,
@@ -563,7 +555,6 @@
     const serial = ++requestSerial;
     requestController = new AbortController();
     replaceTextState("searching", "正在搜索星穹知识", `查找“${query.slice(0, 30)}”相关笔记…`);
-    emit("nav:knowledge:search", { queryLength: query.length });
     try {
       const response = await api.search(query, 12, requestController.signal);
       if (serial !== requestSerial) return;
@@ -571,7 +562,6 @@
       api.updateConfig({ lastQuery: query }).catch(() => {});
     } catch (error) {
       if (error?.name === "AbortError" || serial !== requestSerial) return;
-      emit("nav:knowledge:error", { code: error?.code || "KNOWLEDGE_UNAVAILABLE" });
       replaceTextState("error", "搜索暂时不可用", error?.message || "知识服务暂时无法连接。", {
         label: "重试",
         run: () => runSearch(query),
@@ -610,7 +600,6 @@
     } catch (error) {
       if (serial !== requestSerial || !dialog.open) return;
       setStatus({ enabled: true, configured: false, errorCode: error?.code });
-      emit("nav:knowledge:error", { code: error?.code || "KNOWLEDGE_UNAVAILABLE" });
       replaceTextState("error", "知识服务暂时不可用", error?.message || "请检查服务端后再重试。", {
         label: "重新连接",
         run: loadHome,
@@ -620,7 +609,6 @@
 
   async function reindex() {
     refs.reindex.disabled = true;
-    emit("nav:knowledge:index-start", {});
     try {
       await api.reindex();
       const status = { ...(store.status || {}), indexing: true, configured: true };
@@ -629,7 +617,6 @@
       scheduleStatusPoll();
     } catch (error) {
       refs.reindex.disabled = false;
-      emit("nav:knowledge:error", { code: error?.code || "KNOWLEDGE_UNAVAILABLE" });
       showTransientError(error);
     }
   }
@@ -682,7 +669,6 @@
     clearTimeout(debounceTimer);
     clearTimeout(pollTimer);
     requestController?.abort();
-    window.SakuraPetEvents?.bus?.clear?.("knowledge");
     trigger.focus({ preventScroll: true });
   });
 

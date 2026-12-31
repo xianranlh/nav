@@ -1,152 +1,264 @@
-/* Conversation layout: existing chat, archive and generation modules own data. */
+/* Conversation sidebar, session inline management, and workspace shell interactions. */
 window.createAIConversationLayout = function ({ UIAI, UIArchive, toast }) {
-  const panel = document.getElementById('ai-panel');
-  const find = selector => panel.querySelector(selector);
-  const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const icon = name => window.AstralIcons?.markup(name) || '';
-  const chat = find('#ai-view-chat');
-  const head = find('.ai-head-primary');
-  const title = find('.ai-workspace-title');
-  title.textContent = 'AI 工作区';
+  const panel = document.getElementById("ai-panel");
+  if (!panel) return;
+  const find = (selector) => panel.querySelector(selector);
+  const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-  const toggle = document.createElement('button');
-  toggle.type = 'button'; toggle.className = 'ai-tool-btn ai-sidebar-toggle';
-  toggle.setAttribute('aria-label', '切换会话侧栏'); toggle.setAttribute('aria-controls', 'ai-session-sidebar');
-  toggle.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>';
-  head.prepend(toggle);
+  const toggle = find("#ai-sidebar-toggle");
+  const sidebar = find("#ai-session-sidebar");
+  const shade = find(".ai-sidebar-shade");
+  const main = find("#ai-conversation-main");
+  const more = find(".ai-chat-more");
+  const titleEl = find("#ai-conversation-title");
+  const statusEl = find("#ai-conversation-status");
+  const list = sidebar?.querySelector(".ai-sidebar-list");
+  const search = sidebar?.querySelector("#ai-history-search");
+  const newBtn = sidebar?.querySelector(".ai-new-conversation");
+  const attachLabel = find(".ai-attach-btn:not(.voice-btn)");
 
-  const context = document.createElement('div'); context.className = 'ai-chat-context';
-  context.innerHTML = '<div class="ai-conversation-heading"><h2 id="ai-conversation-title">新对话</h2><span id="ai-conversation-status" role="status" aria-live="polite">随时开始</span></div><div class="ai-chat-selectors"></div>';
-  for (const [id, label] of [['ai-persona-select', '角色'], ['ai-model-select', '模型']]) {
-    const wrapper = document.createElement('label');
-    wrapper.innerHTML = `<span>${label}</span>`;
-    wrapper.append(find('#' + id)); context.lastElementChild.append(wrapper);
-  }
-  const more = find('.ai-chat-more');
-  more.querySelector('summary').textContent = '对话工具';
-  const settings = find('#ai-open-settings');
-  head.insertBefore(settings, find('#ai-close'));
-  head.insertBefore(find('.ai-expand'), find('#ai-close'));
-  context.lastElementChild.append(more);
-  more.addEventListener('click', e => { if (e.target.closest('button')) more.open = false; });
-  document.addEventListener('click', e => { if (!more.contains(e.target)) more.open = false; });
+  if (sidebar) window.NavSearch?.mount(sidebar);
 
-  const main = document.createElement('div'); main.className = 'ai-conversation-main'; main.id = 'ai-conversation-main';
-  main.append(context);
-  [...chat.children].forEach(el => main.append(el));
-  chat.append(main);
-  const sidebar = document.createElement('nav'); sidebar.id = 'ai-session-sidebar'; sidebar.className = 'ai-session-sidebar';
-  sidebar.setAttribute('aria-label', '历史对话');
-  sidebar.innerHTML = `<div class="ai-sidebar-top"><span>我的对话</span><button type="button" class="ai-sidebar-close" aria-label="收起会话侧栏">×</button></div>
-    <button type="button" class="ai-new-conversation">＋ 新建对话</button>
-    <div class="ai-session-search nav-search" data-search-field><input id="ai-history-search" type="search" placeholder="搜索对话…" autocomplete="off" inputmode="search" spellcheck="false" aria-label="搜索历史对话"></div>
-    <div class="ai-sidebar-list" aria-label="会话列表"><p class="ai-sidebar-empty">正在读取对话…</p></div>
-    <div class="ai-sidebar-footer"></div>`;
-  chat.prepend(sidebar);
-  window.NavSearch?.mount(sidebar);
-  sidebar.lastElementChild.append(find('#ai-sessions'), find('#ai-gallery'));
-  const shade = document.createElement('button'); shade.type = 'button'; shade.className = 'ai-sidebar-shade';
-  shade.setAttribute('aria-label', '收起会话侧栏'); shade.tabIndex = -1;
-  chat.insertBefore(shade, main);
+  // Close tool dropdown when an action inside it is clicked or on outside click
+  more?.addEventListener("click", (e) => { if (e.target.closest("button")) more.open = false; });
+  document.addEventListener("click", (e) => { if (more && !more.contains(e.target)) more.open = false; });
 
-  const attach = find('.ai-attach-btn:not(.voice-btn)');
-  attach.tabIndex = 0; attach.setAttribute('role', 'button');
-  attach.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); find('#ai-attach-input').click(); } });
-  const composer = find('.ai-input-row');
-  const tools = document.createElement('div'); tools.className = 'ai-composer-tools';
-  tools.append(attach, find('#ai-voice'));
-  const hint = document.createElement('span'); hint.className = 'ai-composer-hint';
-  hint.textContent = 'Enter 发送 · Shift+Enter 换行';
-  tools.append(hint, find('#ai-stop'), find('#ai-send'));
-  composer.append(tools);
-  composer.prepend(find('#ai-attach-preview'));
-  find('#ai-input').setAttribute('aria-describedby', 'ai-tip');
+  // Keyboard activation for attachment label
+  attachLabel?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      find("#ai-attach-input")?.click();
+    }
+  });
 
-  const compact = matchMedia('(max-width: 760px)');
-  let open = !compact.matches;
+  const compact = matchMedia("(max-width: 760px)");
+  const isNarrowPanel = () => (
+    compact.matches
+    || (panel.classList.contains('is-docked') && !panel.classList.contains('is-expanded'))
+    || (!panel.classList.contains('is-expanded') && panel.offsetWidth > 0 && panel.offsetWidth < 680)
+  );
+
+  let open = !compact.matches && !panel.classList.contains("is-docked");
   let listVersion = 0;
+  let searchTimer = null;
+
   function setSidebar(value, focus = false) {
-    open = value;
+    open = Boolean(value);
+    const overlay = isNarrowPanel();
     panel.dataset.sidebarOpen = String(open);
-    toggle.setAttribute('aria-expanded', String(open));
-    sidebar.inert = !open;
-    main.inert = compact.matches && open;
-    if (focus) (open ? sidebar.querySelector('input') : toggle).focus();
+    toggle?.setAttribute("aria-expanded", String(open));
+    if (sidebar) sidebar.inert = !open;
+    if (main) main.inert = overlay && open;
+    if (focus) (open ? search : toggle)?.focus();
   }
-  toggle.addEventListener('click', () => setSidebar(!open, true));
-  shade.addEventListener('click', () => setSidebar(false, true));
-  sidebar.querySelector('.ai-sidebar-close').addEventListener('click', () => setSidebar(false, true));
-  compact.addEventListener('change', () => setSidebar(!compact.matches));
-  // Handle Escape before the panel's close shortcut; keep keyboard focus in the mobile drawer.
-  panel.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && more.open) { e.preventDefault(); e.stopPropagation(); more.open = false; more.querySelector('summary').focus(); return; }
-    if (compact.matches && open && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setSidebar(false, true); }
-    if (compact.matches && open && e.key === 'Tab') {
-      const controls = [...sidebar.querySelectorAll('button:not(:disabled), input')];
+
+  toggle?.addEventListener("click", () => {
+    setSidebar(!open, true);
+    if (open) refreshSessions();
+  });
+  shade?.addEventListener("click", () => setSidebar(false, true));
+  sidebar?.querySelector(".ai-sidebar-close")?.addEventListener("click", () => setSidebar(false, true));
+  compact.addEventListener("change", () => setSidebar(!isNarrowPanel()));
+
+  window.addEventListener("ai:visibility", (e) => {
+    const detail = e?.detail || {};
+    if (!detail.open) return;
+    if (detail.reason === "expand" || detail.reason === "dock-change") {
+      // Wait for NavWorkspace.syncWings() to finish toggling .is-docked before deciding sidebar state
+      requestAnimationFrame(() => {
+        if (panel.hidden || panel.dataset.aiMode !== "chat") return;
+        setSidebar(!isNarrowPanel());
+      });
+      return;
+    }
+    if (isNarrowPanel()) setSidebar(false);
+  });
+
+  panel.addEventListener("keydown", (e) => {
+    const overlay = isNarrowPanel();
+    if (e.key === "Escape" && more?.open) {
+      e.preventDefault(); e.stopPropagation();
+      more.open = false;
+      more.querySelector("summary")?.focus();
+      return;
+    }
+    if (overlay && open && e.key === "Escape") {
+      e.preventDefault(); e.stopPropagation();
+      setSidebar(false, true);
+      return;
+    }
+    if (overlay && open && e.key === "Tab" && sidebar) {
+      const controls = [...sidebar.querySelectorAll("button:not(:disabled), input")];
       const first = controls[0], last = controls.at(-1);
-      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      if (first && last) {
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
     }
   });
   setSidebar(open);
 
-  const list = sidebar.querySelector('.ai-sidebar-list');
-  const search = sidebar.querySelector('input');
   async function refreshSessions() {
+    if (!list) return;
     const version = ++listVersion;
-    if (!window.Archive || !UIArchive) { list.innerHTML = '<p class="ai-sidebar-empty">会话存储暂不可用</p>'; return; }
+    if (!window.Archive || !UIArchive) {
+      list.innerHTML = '<p class="ai-sidebar-empty">会话存储暂不可用</p>';
+      return;
+    }
     try {
       await Archive.ready;
       const all = await Archive.Sessions.list();
       if (version !== listVersion) return;
       const current = Archive.Sessions.currentId();
-      find('#ai-conversation-title').textContent = all.find(s => s.id === current)?.title || '新对话';
-      const query = search.value.trim().toLowerCase();
-      const filtered = all.filter(s => !query || (s.title || '').toLowerCase().includes(query));
-      const disabled = UIAI.isBusy() || panel.dataset.sessionBusy === 'true';
-      let group = '';
-      list.innerHTML = filtered.map(s => {
-        const date = new Date(s.updatedAt || s.createdAt);
-        const label = s.pinned ? '置顶' : date.toDateString() === new Date().toDateString() ? '今天' : '更早';
-        const section = label !== group ? `<p class="ai-session-section">${label}</p>` : ''; group = label;
-        return `${section}<button type="button" class="ai-session-link" data-session-id="${esc(s.id)}" ${disabled ? 'disabled' : ''} ${s.id === current ? 'aria-current="true"' : ''} title="${esc(s.title || '新对话')}"><span>${esc(s.title || '新对话')}</span><small>${s.messageCount || 0} 条消息 · ${date.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })}</small></button>`;
-      }).join('') || `<p class="ai-sidebar-empty">${query ? '没有找到匹配的对话' : '还没有历史对话。\n发送第一条消息后会自动保存。'}</p>`;
-    } catch (_) { if (version === listVersion) list.innerHTML = '<p class="ai-sidebar-empty">读取失败，请重新打开侧栏重试</p>'; }
+      const curMeta = all.find((s) => s.id === current);
+      if (titleEl) titleEl.textContent = curMeta?.title || "新对话";
+
+      const query = (search?.value || "").trim().toLowerCase();
+      let filtered = all;
+      const matchSnippets = new Map();
+
+      if (query) {
+        const titleHitIds = new Set(
+          all.filter((s) => (s.title || "").toLowerCase().includes(query)).map((s) => s.id)
+        );
+        let contentHits = [];
+        if (typeof Archive.Sessions.search === "function") {
+          contentHits = await Archive.Sessions.search(query);
+          if (version !== listVersion) return;
+          for (const hit of contentHits) {
+            const first = hit.matches?.[0];
+            const raw = typeof first?.content === "string" ? first.content : (first?.content?.text || "");
+            matchSnippets.set(hit.session.id, { count: hit.total, text: raw.replace(/\s+/g, " ").trim().slice(0, 48) });
+          }
+        }
+        filtered = all.filter((s) => titleHitIds.has(s.id) || matchSnippets.has(s.id));
+      }
+
+      const disabled = UIAI.isBusy() || panel.dataset.sessionBusy === "true";
+      const todayStr = new Date().toDateString();
+      let group = "";
+      list.innerHTML = filtered.map((s) => {
+        const date = new Date(s.updatedAt || s.createdAt || Date.now());
+        const label = s.pinned ? "置顶" : date.toDateString() === todayStr ? "今天" : "更早";
+        const section = label !== group ? `<p class="ai-session-section">${label}</p>` : "";
+        group = label;
+        const snippet = matchSnippets.get(s.id);
+        const sub = snippet
+          ? `命中 ${snippet.count} 条 · ${esc(snippet.text)}`
+          : `${s.messageCount || 0} 条消息 · ${date.toLocaleDateString("zh-CN", { month: "numeric", day: "numeric" })}`;
+        return `${section}<div class="ai-session-item${s.id === current ? " is-current" : ""}${s.pinned ? " is-pinned" : ""}" data-session-id="${esc(s.id)}">
+          <button type="button" class="ai-session-link" data-session-act="open" ${disabled ? "disabled" : ""} ${s.id === current ? 'aria-current="true"' : ""} title="${esc(s.title || "新对话")}">
+            <span class="ai-session-name">${s.pinned ? '<span class="ai-session-pin-dot" aria-hidden="true">•</span>' : ""}${esc(s.title || "新对话")}</span>
+            <small>${sub}</small>
+          </button>
+          <div class="ai-session-item-acts">
+            <button type="button" class="ai-session-act" data-session-act="pin" ${disabled ? "disabled" : ""} title="${s.pinned ? "取消置顶" : "置顶"}" aria-label="${s.pinned ? "取消置顶" : "置顶"}">${s.pinned ? "取消置顶" : "置顶"}</button>
+            <button type="button" class="ai-session-act" data-session-act="rename" ${disabled ? "disabled" : ""} title="重命名" aria-label="重命名">重命名</button>
+            <button type="button" class="ai-session-act is-danger" data-session-act="remove" ${disabled ? "disabled" : ""} title="删除" aria-label="删除">删除</button>
+          </div>
+        </div>`;
+      }).join("") || `<p class="ai-sidebar-empty">${query ? "没有找到匹配的对话" : "还没有历史对话。\n发送第一条消息后会自动保存。"}</p>`;
+    } catch (_) {
+      if (version === listVersion) list.innerHTML = '<p class="ai-sidebar-empty">读取失败，请重新打开侧栏重试</p>';
+    }
   }
+
   async function changeSession(id) {
-    if (!UIArchive) { toast('会话存储暂不可用'); return; }
-    if (UIAI.isBusy() || panel.dataset.sessionBusy === 'true') return;
+    if (!UIArchive) { toast("会话存储暂不可用"); return; }
+    if (UIAI.isBusy() || panel.dataset.sessionBusy === "true") return;
     const changed = await UIArchive.changeSession(id);
     if (changed) {
-      if (compact.matches) setSidebar(false);
-      find('#ai-input').focus();
+      if (isNarrowPanel()) setSidebar(false);
+      find("#ai-input")?.focus();
       updateState();
       await refreshSessions();
     }
   }
-  sidebar.querySelector('.ai-new-conversation').addEventListener('click', () => changeSession());
-  list.addEventListener('click', e => { const b = e.target.closest('[data-session-id]'); if (b) changeSession(b.dataset.sessionId); });
-  search.addEventListener('input', refreshSessions);
-  document.addEventListener('ai:sessions-changed', refreshSessions);
-  panel.addEventListener('ai:opened', () => { if (compact.matches) setSidebar(false); refreshSessions(); });
-  panel.addEventListener('ai:mode', e => {
-    if (e.detail.mode !== 'chat') setSidebar(false);
-    toggle.hidden = e.detail.mode !== 'chat';
+
+  async function renameSession(id) {
+    if (!window.Archive || !id) return;
+    const cur = await Archive.Sessions.load(id);
+    const next = prompt("会话标题：", cur?.title || "");
+    if (next === null || !next.trim()) return;
+    await Archive.Sessions.rename(id, next.trim());
+    document.dispatchEvent(new Event("ai:sessions-changed"));
+  }
+
+  async function removeSession(id) {
+    if (!id) return;
+    if (typeof UIArchive?.removeSession === "function") {
+      await UIArchive.removeSession(id);
+      return;
+    }
+    if (!window.Archive) return;
+    if (UIAI.isBusy() || panel.dataset.sessionBusy === "true") { toast("请先停止生成，再删除会话"); return; }
+    const cur = await Archive.Sessions.load(id);
+    if (!confirm(`删除会话「${cur?.title || "未命名"}」？此操作不可撤销。`)) return;
+    await UIArchive?.flushCurrentSession?.();
+    await Archive.Sessions.remove(id);
+    UIAI.clearDraft?.(id);
+    if (Archive.Sessions.currentId() === id) {
+      Archive.Sessions.setCurrentId("");
+      AI.AIStore.messages = [];
+      try { localStorage.removeItem("sakura_nav_chat_v1"); } catch (_) {}
+      UIAI.restoreDraft();
+      UIAI.renderMessages();
+    }
+    document.dispatchEvent(new Event("ai:sessions-changed"));
+  }
+
+  newBtn?.addEventListener("click", () => changeSession());
+
+  list?.addEventListener("click", async (e) => {
+    const item = e.target.closest("[data-session-id]");
+    const btn = e.target.closest("[data-session-act]");
+    if (!item || !btn) return;
+    const id = item.dataset.sessionId;
+    const act = btn.dataset.sessionAct;
+    if (act === "open") {
+      await changeSession(id);
+    } else if (act === "pin") {
+      await Archive.Sessions.togglePinned(id);
+      document.dispatchEvent(new Event("ai:sessions-changed"));
+    } else if (act === "rename") {
+      await renameSession(id);
+    } else if (act === "remove") {
+      await removeSession(id);
+    }
   });
-  toggle.addEventListener('click', () => { if (open) refreshSessions(); });
+
+  titleEl?.addEventListener("dblclick", () => {
+    const cur = window.Archive?.Sessions.currentId();
+    if (cur) renameSession(cur);
+  });
+
+  search?.addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(refreshSessions, 150);
+  });
+
+  document.addEventListener("ai:sessions-changed", refreshSessions);
+  panel.addEventListener("ai:opened", () => { if (isNarrowPanel()) setSidebar(false); refreshSessions(); });
+  panel.addEventListener("ai:mode", (e) => {
+    const isChat = e.detail?.mode === "chat";
+    if (!isChat) setSidebar(false);
+    if (toggle) toggle.hidden = !isChat;
+  });
 
   function updateState() {
     const busy = UIAI.isBusy();
-    const locked = busy || panel.dataset.sessionBusy === 'true';
-    sidebar.querySelector('.ai-new-conversation').disabled = locked;
-    list.querySelectorAll('button').forEach(b => b.disabled = locked);
-    find('#ai-clear').disabled = locked;
-    const status = find('#ai-conversation-status');
-    const text = busy ? '正在回复…' : AI.AIStore.messages.length ? '对话中' : '随时开始';
-    if (status.textContent !== text) status.textContent = text;
+    const locked = busy || panel.dataset.sessionBusy === "true";
+    if (newBtn) newBtn.disabled = locked;
+    list?.querySelectorAll("button").forEach((b) => { b.disabled = locked; });
+    const clearBtn = find("#ai-clear");
+    if (clearBtn) clearBtn.disabled = locked;
+    if (statusEl) {
+      const text = busy ? "正在回复…" : (AI.AIStore.messages?.length ? "对话中" : "随时开始");
+      if (statusEl.textContent !== text) statusEl.textContent = text;
+    }
   }
-  panel.addEventListener('ai:state', updateState);
-  // Make controls usable immediately, including a restored text draft.
+
+  panel.addEventListener("ai:state", updateState);
   UIAI.syncComposer();
   refreshSessions();
 };

@@ -19,7 +19,7 @@ COPY server/knowledge/ ./knowledge/
 COPY server/ai/ ./ai/
 COPY js/ai-image-api.js /js/ai-image-api.js
 
-COPY index.html pet.html styles.css manifest.json sw.js /usr/share/nginx/html/
+COPY index.html styles.css manifest.json sw.js /usr/share/nginx/html/
 COPY js/ /usr/share/nginx/html/js/
 COPY styles/ /usr/share/nginx/html/styles/
 COPY themes/ /usr/share/nginx/html/themes/

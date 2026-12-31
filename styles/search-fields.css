@@ -1,43 +1,53 @@
 /* Search fields share their geometry and states; colors follow the active nav theme. */
 html body .nav-search[data-search-field],
 html body #dialog-knowledge .nav-search[data-search-field],
-html body #ai-panel .nav-search[data-search-field] {
+html body #ai-panel .nav-search[data-search-field],
+html body #music-panel .nav-search[data-search-field] {
   box-sizing: border-box;
   position: relative;
   display: flex;
   align-items: center;
   flex: 1 1 180px;
-  gap: 8px;
+  gap: 7px;
   width: 100%;
   min-width: 0;
-  height: 44px;
-  min-height: 44px;
-  padding: 4px 5px 4px 12px;
+  height: 40px;
+  min-height: 40px;
+  padding: 4px 5px 4px 11px;
   color: var(--ui-text);
-  background: var(--ui-surface);
+  background: var(--ui-soft);
   border: 1px solid var(--ui-border);
-  border-radius: 12px;
+  border-radius: 10px;
   outline: none;
   box-shadow: none;
-  transition: border-color 160ms var(--ui-ease), box-shadow 160ms var(--ui-ease);
+  transition: border-color 160ms var(--ui-ease), background-color 160ms var(--ui-ease), box-shadow 160ms var(--ui-ease);
 }
 html body .nav-search[data-search-field]:hover,
 html body #dialog-knowledge .nav-search[data-search-field]:hover,
-html body #ai-panel .nav-search[data-search-field]:hover {
-  border-color: color-mix(in srgb, var(--ui-accent) 45%, var(--ui-border));
+html body #ai-panel .nav-search[data-search-field]:hover,
+html body #music-panel .nav-search[data-search-field]:hover {
+  background: color-mix(in srgb, var(--ui-surface) 60%, var(--ui-soft));
+  border-color: color-mix(in srgb, var(--ui-accent) 42%, var(--ui-border));
 }
 html body .nav-search[data-search-field]:focus-within,
 html body #dialog-knowledge .nav-search[data-search-field]:focus-within,
-html body #ai-panel .nav-search[data-search-field]:focus-within {
+html body #ai-panel .nav-search[data-search-field]:focus-within,
+html body #music-panel .nav-search[data-search-field]:focus-within {
   background: var(--ui-surface);
-  border-color: var(--ui-accent);
+  border-color: color-mix(in srgb, var(--ui-accent) 72%, var(--ui-border));
   outline: none;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-accent) 14%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-accent) 12%, transparent);
+}
+html body .nav-search[data-search-field]:focus-within .nav-search__icon {
+  color: var(--ui-accent);
 }
 html body .nav-search[data-search-field] > input.nav-search__input,
 html body .nav-search > #rem-search,
+html body .nav-search > #music-list-filter,
+html body .nav-search > #priority-search,
 html body #dialog-knowledge .nav-search > input.nav-search__input,
-html body #ai-panel .nav-search > input.nav-search__input {
+html body #ai-panel .nav-search > input.nav-search__input,
+html body #music-panel .nav-search > input.nav-search__input {
   box-sizing: border-box;
   flex: 1 1 0;
   width: 0;
@@ -48,6 +58,7 @@ html body #ai-panel .nav-search > input.nav-search__input {
   padding: 0;
   color: var(--ui-text);
   background: transparent;
+  background-color: transparent;
   border: 0;
   border-radius: 0;
   outline: none;
@@ -55,54 +66,74 @@ html body #ai-panel .nav-search > input.nav-search__input {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   font: inherit;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 400;
   line-height: normal;
   appearance: none;
   -webkit-appearance: none;
 }
 html body .nav-search[data-search-field] > input.nav-search__input::placeholder,
-html body #ai-panel .nav-search > input.nav-search__input::placeholder {
+html body #ai-panel .nav-search > input.nav-search__input::placeholder,
+html body #music-panel .nav-search > input.nav-search__input::placeholder {
   color: var(--ui-muted);
-  opacity: 1;
+  opacity: 0.88;
   font-weight: 400;
+}
+html body .nav-search[data-search-field] > input:is(.nav-search__input, [type="search"], [type="text"]):is(:hover, :focus, :focus-visible),
+html body .nav-search > #rem-search:is(:hover, :focus, :focus-visible),
+html body .nav-search > #music-list-filter:is(:hover, :focus, :focus-visible),
+html body .nav-search > #priority-search:is(:hover, :focus, :focus-visible),
+html body :is(.glass-dialog, .app, #dialog-knowledge, #dialog-priority-matrix, #dialog-todo, #ai-panel, #music-panel, #dialog-music-search) .nav-search[data-search-field] > input:is(:hover, :focus, :focus-visible) {
+  background: transparent;
+  background-color: transparent;
+  border: 0;
+  border-color: transparent;
+  outline: none;
+  box-shadow: none;
 }
 .nav-search__input::-webkit-search-cancel-button,
 .nav-search__input::-webkit-search-decoration { -webkit-appearance: none; }
 html body .nav-search .nav-search__icon {
   display: inline-flex;
-  flex: 0 0 18px;
+  flex: 0 0 16px;
   align-items: center;
   justify-content: center;
   color: var(--ui-muted);
   pointer-events: none;
+  transition: color 150ms var(--ui-ease);
 }
-html body .nav-search .nav-search__icon svg { width: 18px; height: 18px; }
+html body .nav-search .nav-search__icon svg { width: 16px; height: 16px; }
 html body .nav-search .nav-search__clear,
-html body #dialog-knowledge .nav-search .nav-search__clear {
+html body #dialog-knowledge .nav-search .nav-search__clear,
+html body #dialog-priority-matrix .nav-search .nav-search__clear,
+html body #music-panel .nav-search .nav-search__clear {
   box-sizing: border-box;
   position: static;
   display: inline-flex;
-  flex: 0 0 32px;
+  flex: 0 0 28px;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  min-height: 32px;
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
   margin: 0;
   padding: 0;
   color: var(--ui-muted);
   background: transparent;
   border: 0;
-  border-radius: 8px;
+  border-radius: 7px;
   box-shadow: none;
   cursor: pointer;
   transform: none;
+  transition: background-color 140ms var(--ui-ease), color 140ms var(--ui-ease);
 }
-html body .nav-search .nav-search__clear[hidden] { display: none; }
-html body .nav-search .nav-search__clear svg { width: 16px; height: 16px; }
+html body .nav-search .nav-search__clear[hidden],
+html body #dialog-priority-matrix .nav-search .nav-search__clear[hidden] { display: none; }
+html body .nav-search .nav-search__clear svg { width: 15px; height: 15px; }
 html body .nav-search .nav-search__clear:hover,
-html body #dialog-knowledge .nav-search .nav-search__clear:hover {
+html body #dialog-knowledge .nav-search .nav-search__clear:hover,
+html body #dialog-priority-matrix .nav-search .nav-search__clear:hover,
+html body #music-panel .nav-search .nav-search__clear:hover {
   color: var(--ui-accent);
   background: var(--ui-tint);
 }
@@ -114,14 +145,14 @@ html body #dialog-knowledge .nav-search .nav-search__submit {
   align-items: center;
   justify-content: center;
   width: auto;
-  height: 32px;
-  min-height: 32px;
+  height: 30px;
+  min-height: 30px;
   margin: 0;
   padding: 0 12px;
   color: var(--ui-accent);
   background: var(--ui-tint);
   border: 0;
-  border-radius: 8px;
+  border-radius: 7px;
   font: inherit;
   font-size: 13px;
   font-weight: 600;
@@ -129,6 +160,7 @@ html body #dialog-knowledge .nav-search .nav-search__submit {
   box-shadow: none;
   cursor: pointer;
   transform: none;
+  transition: background-color 140ms var(--ui-ease), color 140ms var(--ui-ease);
 }
 html body .nav-search .nav-search__submit:hover,
 html body #dialog-knowledge .nav-search .nav-search__submit:hover {
@@ -142,6 +174,67 @@ html body .nav-search :is(.nav-search__clear, .nav-search__submit):focus-visible
 html body .nav-search:has(input:disabled) { background: var(--ui-soft); }
 html body .nav-search :disabled { opacity: .55; cursor: not-allowed; }
 
+/* Compact search variant for narrow sidebars (Music playlist, AI sessions, Reminders, Knowledge). */
+html body :is(.nav-search--compact, .rem-search.nav-search)[data-search-field],
+html body #ai-panel .ai-session-search.nav-search[data-search-field],
+html body #dialog-knowledge .knowledge-search.nav-search[data-search-field],
+html body #music-panel .music-pl-search.nav-search[data-search-field] {
+  height: 34px;
+  min-height: 34px;
+  padding: 3px 4px 3px 9px;
+  gap: 6px;
+  border-radius: 9px;
+}
+/* Search fields sitting inside --ui-soft sidebars lift subtly to --ui-surface at rest. */
+html body .rem-search.nav-search[data-search-field],
+html body #ai-panel .ai-session-search.nav-search[data-search-field],
+html body #dialog-knowledge .knowledge-search.nav-search[data-search-field] {
+  background: var(--ui-surface);
+}
+html body :is(.nav-search--compact, .rem-search.nav-search) .nav-search__icon,
+html body #ai-panel .ai-session-search.nav-search .nav-search__icon,
+html body #dialog-knowledge .knowledge-search.nav-search .nav-search__icon,
+html body #music-panel .music-pl-search.nav-search .nav-search__icon {
+  flex: 0 0 14px;
+}
+html body :is(.nav-search--compact, .rem-search.nav-search) .nav-search__icon svg,
+html body #ai-panel .ai-session-search.nav-search .nav-search__icon svg,
+html body #dialog-knowledge .knowledge-search.nav-search .nav-search__icon svg,
+html body #music-panel .music-pl-search.nav-search .nav-search__icon svg {
+  width: 14px;
+  height: 14px;
+}
+html body :is(.nav-search--compact, .rem-search.nav-search) > input.nav-search__input,
+html body #ai-panel .ai-session-search.nav-search > input.nav-search__input,
+html body #dialog-knowledge .knowledge-search.nav-search > input.nav-search__input,
+html body #music-panel .music-pl-search.nav-search > input.nav-search__input {
+  font-size: 12.5px;
+}
+html body :is(.nav-search--compact, .rem-search.nav-search) .nav-search__clear,
+html body #ai-panel .ai-session-search.nav-search .nav-search__clear,
+html body #dialog-knowledge .knowledge-search.nav-search .nav-search__clear,
+html body #music-panel .music-pl-search.nav-search .nav-search__clear {
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  border-radius: 6px;
+}
+html body :is(.nav-search--compact, .rem-search.nav-search) .nav-search__clear svg,
+html body #ai-panel .ai-session-search.nav-search .nav-search__clear svg,
+html body #dialog-knowledge .knowledge-search.nav-search .nav-search__clear svg,
+html body #music-panel .music-pl-search.nav-search .nav-search__clear svg {
+  width: 13px;
+  height: 13px;
+}
+html body #dialog-knowledge .knowledge-search.nav-search .nav-search__submit {
+  height: 26px;
+  min-height: 26px;
+  padding: 0 9px;
+  font-size: 12px;
+  border-radius: 6px;
+}
+
 /* Keep the engine tabs separate from the field's single focus boundary. */
 html body .app > .search-box:focus-within,
 html[data-visual-theme] body .app > .search-box:focus-within {
@@ -154,18 +247,27 @@ html body .app .nav-search.nav-search--primary {
   height: 48px;
   min-height: 48px;
   margin: 4px 12px 12px;
+  background: var(--ui-surface);
+  border-radius: 12px;
 }
-html body #ai-panel .ai-session-search.nav-search { flex: 0 0 auto; margin: 14px 0 8px; }
+html body .app .nav-search.nav-search--primary > input.nav-search__input { font-size: 14px; }
+html body #ai-panel .ai-session-search.nav-search { flex: 0 0 auto; margin: 12px 0 8px; }
 html body .rem-search.nav-search { flex: 0 0 auto; }
 html body .filter-wrap.nav-search { margin-left: 0; }
-html body .mlx-search-row > .nav-search { flex-basis: 0; }
-html body .gallery-toolbar > .nav-search { flex-basis: 240px; }
+html body .mlx-search-row > .nav-search { flex-basis: 0; height: 42px; min-height: 42px; border-radius: 11px; }
+html body .mlx-search-row > .nav-search .nav-search__submit { height: 32px; min-height: 32px; border-radius: 8px; }
+html body .gallery-toolbar > .nav-search { flex-basis: 220px; height: 38px; min-height: 38px; }
+html body .sessions-toolbar > .nav-search { height: 38px; min-height: 38px; }
+html body .priority-search.nav-search { flex: 1 1 200px; }
 
 @media (max-width: 760px) {
   html body .nav-search[data-search-field] > input.nav-search__input,
   html body .nav-search > #rem-search,
+  html body .nav-search > #music-list-filter,
+  html body .nav-search > #priority-search,
   html body #dialog-knowledge .nav-search > input.nav-search__input,
-  html body #ai-panel .nav-search > input.nav-search__input { font-size: 16px; }
+  html body #ai-panel .nav-search > input.nav-search__input,
+  html body #music-panel .nav-search > input.nav-search__input { font-size: 16px; }
   html body .gallery-toolbar > .nav-search { flex: 0 0 auto; }
 }
 @media (prefers-reduced-motion: reduce) {

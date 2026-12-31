@@ -20,8 +20,12 @@ window.createAIArchiveUI = function (ctx) {
     }
     const { Gallery, Sessions } = window.Archive;
 
-    // 给 currentId/AIStore.messages 关联：saveMessages 之后异步把当前会话写入 DB
-    function patchSaveMessages() {
+    // 优先通过 AIStore 事件订阅同步会话，无 subscribe 时退回兼容包装
+    function bindSaveMessages() {
+      if (typeof AI.AIStore.subscribe === "function") {
+        AI.AIStore.subscribe("messages", scheduleSessionFlush);
+        return;
+      }
       const origin = AI.AIStore.saveMessages.bind(AI.AIStore);
       AI.AIStore.saveMessages = function () {
         origin();
@@ -42,7 +46,8 @@ window.createAIArchiveUI = function (ctx) {
         await Archive.ready;
         let id = Sessions.currentId();
         if (!id) {
-          // 还没绑定当前会话：建一个
+          if (!AI.AIStore.messages || !AI.AIStore.messages.length) return;
+          // 还没绑定当前会话且已有消息：建一个
           const rec = await Sessions.create({
             title: Sessions.autoTitle(AI.AIStore.messages) || "新会话",
             messages: AI.AIStore.messages,
@@ -71,16 +76,13 @@ window.createAIArchiveUI = function (ctx) {
       }
     }
 
-    // 启动：等 archive bootstrap 完，从当前会话拉消息
-    async function init() {
+    async function hydrateFromIdb() {
       try {
         await Archive.ready;
-        patchSaveMessages();
         const id = Sessions.currentId();
         if (id) {
           const rec = await Sessions.load(id);
           if (rec && Array.isArray(rec.messages) && rec.messages.length) {
-            // 仅当 IDB 里有更多消息时才覆盖（避免反向回放）
             const lsCount = (AI.AIStore.messages || []).length;
             if (rec.messages.length >= lsCount) {
               AI.AIStore.messages = rec.messages;
@@ -88,6 +90,20 @@ window.createAIArchiveUI = function (ctx) {
             }
           }
         }
+      } catch (e) {
+        console.warn("[UIArchive.hydrateFromIdb]", e);
+      }
+    }
+
+    // 启动：等 archive bootstrap 完，从当前会话拉消息；AIStore.load() 后再次确保 IDB 会话不被旧本地缓存覆盖
+    async function init() {
+      try {
+        await Archive.ready;
+        bindSaveMessages();
+        if (typeof AI.AIStore.subscribe === "function") {
+          AI.AIStore.subscribe("loaded", hydrateFromIdb);
+        }
+        await hydrateFromIdb();
       } catch (e) {
         console.warn("[UIArchive.init]", e);
       }
@@ -103,12 +119,11 @@ window.createAIArchiveUI = function (ctx) {
       try {
         UIAI.saveDraft();
         await flushCurrentSession();
-        UIAI.saveDraft();
         const rec = id ? await Sessions.load(id) : await Sessions.create({ title: "新会话", messages: [] });
         if (!rec) { toast("未找到这段对话，请刷新会话列表"); return false; }
         Sessions.setCurrentId(rec.id);
         AI.AIStore.messages = Array.isArray(rec.messages) ? rec.messages : [];
-        AI.AIStore.saveMessages();
+        AI.AIStore.saveMessages({ silent: true });
         UIAI.restoreDraft();
         UIAI.scrollToBottom(true);
         UIAI.renderMessages();
@@ -116,6 +131,38 @@ window.createAIArchiveUI = function (ctx) {
         return true;
       } catch (e) {
         toast("切换会话失败：" + (e?.message || e));
+        return false;
+      } finally {
+        sessionTransition = false;
+        delete panel.dataset.sessionBusy;
+        UIAI.syncComposer();
+      }
+    }
+
+    async function removeSession(id) {
+      if (!id) return false;
+      if (sessionTransition || UIAI.isBusy()) { toast("请先停止生成，再删除会话"); return false; }
+      const cur = await Sessions.load(id);
+      if (!confirm(`删除会话「${cur?.title || "未命名"}」？此操作不可撤销。`)) return false;
+      sessionTransition = true;
+      const panel = $("#ai-panel");
+      panel.dataset.sessionBusy = "true";
+      UIAI.syncComposer();
+      try {
+        await flushCurrentSession();
+        await Sessions.remove(id);
+        UIAI.clearDraft?.(id);
+        if (Sessions.currentId() === id) {
+          Sessions.setCurrentId("");
+          AI.AIStore.messages = [];
+          try { localStorage.removeItem("sakura_nav_chat_v1"); } catch (_) {}
+          UIAI.restoreDraft();
+          UIAI.renderMessages();
+        }
+        sessionsChanged();
+        return true;
+      } catch (e) {
+        toast("删除会话失败：" + (e?.message || e));
         return false;
       } finally {
         sessionTransition = false;
@@ -199,20 +246,9 @@ window.createAIArchiveUI = function (ctx) {
         }
       }
       if (act === "remove") {
-        if (UIAI.isBusy() || sessionTransition) { toast("请先停止生成，再删除会话"); return; }
-        const cur = await Sessions.load(id);
-        if (!confirm(`删除会话「${cur?.title || "未命名"}」？此操作不可撤销。`)) return;
-        await flushCurrentSession();
-        await Sessions.remove(id);
-        if (Sessions.currentId() === id) {
-          Sessions.setCurrentId("");
-          AI.AIStore.messages = [];
-          try { localStorage.removeItem("sakura_nav_chat_v1"); } catch (_) {}
-          UIAI.restoreDraft();
-          UIAI.renderMessages();
+        if (await removeSession(id)) {
+          renderSessionsList($("#sessions-search").value || "");
         }
-        renderSessionsList($("#sessions-search").value || "");
-        sessionsChanged();
       }
       if (act === "pin") {
         await Sessions.togglePinned(id);
@@ -338,11 +374,17 @@ window.createAIArchiveUI = function (ctx) {
         const selOverlay = gallerySelectMode
           ? `<span class="gallery-check ${isSel ? "on" : ""}" data-act="sel" aria-label="选择">${isSel ? "✓" : ""}</span>`
           : "";
-        return `<figure class="gallery-card ${it.favorite ? "is-fav" : ""} ${isSel ? "is-selected" : ""}" data-id="${it.id}">
+        const safeSrc = window.AIMarkdown?.sanitizeImageUrl
+          ? window.AIMarkdown.sanitizeImageUrl(it.dataUrl, { allowRelative: true })
+          : String(it.dataUrl || "");
+        const safeId = escapeAttr(it.id);
+        const safeSource = it.source === "uploaded" ? "uploaded" : "generated";
+        const safeDownload = escapeAttr(it.name || ("sakura-image-" + (it.id || "")) + ".png");
+        return `<figure class="gallery-card ${it.favorite ? "is-fav" : ""} ${isSel ? "is-selected" : ""}" data-id="${safeId}">
           ${selOverlay}
-          <img src="${it.dataUrl}" alt="${escapeAttr(tip)}" loading="lazy" />
+          ${safeSrc ? `<img src="${escapeAttr(safeSrc)}" alt="${escapeAttr(tip)}" loading="lazy" />` : `<div class="gallery-broken">无效图片</div>`}
           <figcaption class="gallery-cap">
-            <span class="gallery-tag ${it.source}">${tag}</span>
+            <span class="gallery-tag ${safeSource}">${tag}</span>
             <span class="gallery-cap-text" title="${escapeAttr(tip)}">${escapeHtml(cap.slice(0, 32) || dateStr)}</span>
             ${urlBadge}
           </figcaption>
@@ -352,7 +394,7 @@ window.createAIArchiveUI = function (ctx) {
             <button type="button" class="mini-btn" data-act="set-bg" title="设为当前背景（单张）">📌</button>
             ${hasUrl ? `<button type="button" class="mini-btn" data-act="copy-url" title="复制公开 URL">🔗</button>` : ""}
             <button type="button" class="mini-btn" data-act="fav" title="${it.favorite ? "取消收藏" : "收藏"}">${it.favorite ? "★" : "☆"}</button>
-            <a class="mini-btn" href="${it.dataUrl}" download="${it.name || ("sakura-image-" + (it.id || "")) + ".png"}" title="下载">⬇</a>
+            ${safeSrc ? `<a class="mini-btn" href="${escapeAttr(safeSrc)}" download="${safeDownload}" title="下载">⬇</a>` : ""}
             <button type="button" class="mini-btn" data-act="copy" title="复制 prompt">✎</button>
             <button type="button" class="mini-btn danger" data-act="remove" title="删除">🗑</button>
           </div>
@@ -488,7 +530,9 @@ window.createAIArchiveUI = function (ctx) {
     window.addEventListener("sakura:gallery-uploaded", () => {
       if (dlgGallery && dlgGallery.open) renderGallery();
     });
-    function escapeAttr(s) { return String(s || "").replace(/"/g, "&quot;"); }
+    function escapeAttr(s) {
+      return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
 
     // ---------- 图集预设：增删改查 + 下拉同步 ----------
     function refreshPresetSelect() {
@@ -639,10 +683,11 @@ window.createAIArchiveUI = function (ctx) {
       }
 
       if (!act) {
-        // 点击图片本体 → 灯箱（用现有 lightbox 机制）
+        // 点击图片本体 → 统一灯箱预览
         const rec = await Gallery.get(id);
         if (rec?.dataUrl) {
-          window.open(rec.dataUrl, "_blank", "noopener");
+          if (window.AIMediaViewer?.open) window.AIMediaViewer.open(rec.dataUrl, rec.prompt || rec.name || "");
+          else window.open(rec.dataUrl, "_blank", "noopener");
         }
         return;
       }
@@ -733,5 +778,5 @@ window.createAIArchiveUI = function (ctx) {
     }
     $$(".gallery-tab").forEach(t => t.addEventListener("click", () => showGalleryTab(t.dataset.gtab)));
 
-    return { openSessions, openGallery, flushCurrentSession, changeSession };
+    return { openSessions, openGallery, flushCurrentSession, changeSession, removeSession };
 };

@@ -5,8 +5,8 @@ html[data-visual-theme="xuanbird"] {
   --accent-soft: rgba(166, 139, 88, .18);
   --accent-rgb: 166, 139, 88;
   --text: #252a2d;
-  --text-soft: #56615f;
-  --text-faint: #68736f;
+  --text-soft: #525d5b;
+  --text-faint: #64706c;
   --glass-bg: rgba(237, 239, 233, .84);
   --glass-border: rgba(81, 95, 88, .23);
   --glass-shadow: 0 6px 24px rgba(26, 34, 31, .08);
@@ -21,11 +21,11 @@ html[data-visual-theme="xuanbird"] {
 
 html[data-visual-theme="xuanbird"][data-theme="dark"] {
   --text: #e8ebe3;
-  --text-soft: #b1bbb4;
+  --text-soft: #b4beb7;
   --text-faint: #95a29a;
   --glass-bg: rgba(24, 32, 30, .86);
   --glass-border: rgba(177, 191, 173, .2);
-  --glass-shadow: 0 6px 24px rgba(0, 0, 0, .22);
+  --glass-shadow: 0 6px 24px rgba(0, 0, 0, .24);
   --card-bg: rgba(30, 40, 36, .9);
   --card-hover: #29362f;
   --card-border: rgba(177, 191, 173, .2);
@@ -36,13 +36,30 @@ html[data-visual-theme="xuanbird"][data-theme="dark"] {
     linear-gradient(155deg, #1d2822, #101916);
 }
 
-html[data-visual-theme="xuanbird"] body .header-bar {
-  background: linear-gradient(110deg, #19221e, #303e34);
-  border-color: rgba(166, 139, 88, .42);
-}
-
-html[data-visual-theme="xuanbird"] body .brand-title { color: #c8b58f; }
+html[data-visual-theme="xuanbird"] body .brand-title { color: #745c30; }
+html[data-visual-theme="xuanbird"][data-theme="dark"] body .brand-title { color: #c8b58f; }
 html[data-visual-theme="xuanbird"] body .header-bar::after { background: none; }
+
+html[data-visual-theme="xuanbird"] body #music-fab,
+html[data-visual-theme="xuanbird"] body #ai-fab,
+html[data-visual-theme="xuanbird"] body #nav-mini-player {
+  background: color-mix(in srgb, var(--ui-surface) 92%, var(--glass-bg));
+  border: 1px solid rgba(166, 139, 88, .32);
+  box-shadow: 0 6px 18px rgba(26, 34, 31, .12);
+}
+html[data-visual-theme="xuanbird"][data-theme="dark"] body #music-fab,
+html[data-visual-theme="xuanbird"][data-theme="dark"] body #ai-fab,
+html[data-visual-theme="xuanbird"][data-theme="dark"] body #nav-mini-player {
+  background: rgba(24, 32, 30, .92);
+  border-color: rgba(200, 181, 143, .28);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .36);
+}
+html[data-visual-theme="xuanbird"] body #music-panel.is-docked,
+html[data-visual-theme="xuanbird"] body #ai-panel.is-docked {
+  border-radius: 0;
+  border-color: rgba(166, 139, 88, .26);
+  box-shadow: none;
+}
 
 /* 黑羽自身保持墨色；微亮的羽轴与边缘让暗色壁纸上也能看清。 */
 html body #sakura-canvas[data-particle-mode="black-feathers"] { opacity: .78; }

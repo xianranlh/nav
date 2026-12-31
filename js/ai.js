@@ -1,28 +1,14 @@
-/* 闲然导航 · AI 助手模块  (build: v1.19.0 · 2026-05-09 · 🍵 茶话会模式 · 多代理对话)
+/* 闲然导航 · AI 核心引擎
  * 兼容 OpenAI Chat Completions 协议：
- *   POST  {baseUrl}/chat/completions   (流式 stream: true)
- *   GET   {baseUrl}/models              (列出模型)
- * 已在以下服务验证兼容：OpenAI / Azure(兼容模式) / DeepSeek / 硅基流动 / Kimi / 智谱 /
- *   通义千问 DashScope(兼容) / Ollama(http://localhost:11434/v1) / LM Studio / OneAPI 中转等
- *
- * 亮点：
- *   - 多供应商管理 + 模型自动拉取 + 一键切换
- *   - 流式输出（SSE）+ 取消
- *   - Vision 图片输入（自动 base64）
- *   - Persona（含签名、TG 等自定义内容）
- *   - JSON 指令块 → 应用到导航数据，用户确认后执行
- *   - Markdown 简易渲染 + 图片/视频链接内联预览
+ *   POST  {baseUrl}/chat/completions   (SSE 流式，正文与推理分离)
+ *   GET   {baseUrl}/models              (拉取与连通性测试)
  */
 (function () {
   "use strict";
 
-  // —— 启动标记：刷新后在 DevTools Console 应该能看到这一行；看不到说明浏览器还在跑旧版本 ai.js
-  try { console.log("%c[sakura-nav][ai.js] build v1.19.0 · 2026-05-09 · 🍵 茶话会模式（广播 / 辩论 / 圆桌 三模式 multi-agent）", "color:#d6336c;font-weight:bold"); } catch (_) {}
-
   const AI_KEY = "sakura_nav_ai_v1";
   const CHAT_KEY = "sakura_nav_chat_v1";
 
-  // 内置人设预设
   const DEFAULT_PERSONAS = [
     {
       id: "nav",
@@ -47,7 +33,6 @@
     },
   ];
 
-  // 导航指令协议：追加到 system prompt
   const NAV_ACTION_SPEC =
     "\n\n---\n【操作指令协议】\n" +
     "当需要修改导航页或日历数据时，请在回复中以 ```nav-action JSON 代码块``` 形式输出一个数组。支持的 op：\n" +
@@ -66,50 +51,63 @@
     "\n示例：\n```nav-action\n[\n  {\"op\":\"add_task\",\"title\":\"晨跑\",\"startAt\":\"2026-05-01T07:00\",\"repeat\":{\"type\":\"weekly\",\"weekDays\":[1,3,5]},\"color\":\"#a6e6c0\"}\n]\n```\n" +
     "只在用户明确要求修改时才输出指令块。一次对话可以多次输出；用户会看到并手动确认。";
 
-  // ===================== 数据 =====================
-  // AI 设置优先存服务端 SQLite（/api/ai-settings）；业务写入由 sakura-remote 禁止落到浏览器
+  function defaultCouncilConfig() {
+    return {
+      enabled: false,
+      mode: "broadcast",
+      members: [],
+      moderatorMemberId: "",
+      rounds: 1,
+      speakerOrder: "configured",
+      concurrency: 4,
+    };
+  }
+
+  // ===================== 数据存储（带事件订阅与原子保存） =====================
   const AIStore = {
     data: {
-      providers: [],        // [{ id, name, baseUrl, apiKey, defaultModel, models: [] }]
+      providers: [],
       currentProviderId: "",
       currentModel: "",
       personas: DEFAULT_PERSONAS.slice(),
       currentPersonaId: "nav",
-      customSignature: "",  // 例：TG: @xxx / 邮箱：xxx
-      autoApply: false,     // 收到指令块时自动执行（默认需确认）
-      smartMode: false,     // 智能模式：发送前若 currentModel 在冷却台账里就先 probe 找可用模型
-      imageMode: false,     // 🎨 生图模式：把发送改路由到 /v1/images/generations
-      imageOpts: {          // 生图参数（持久化）
+      customSignature: "",
+      autoApply: false,
+      smartMode: false,
+      imageMode: false,
+      imageOpts: {
         size: "1024x1024",
         quality: "auto",
         n: 1,
         customW: 3840,
         customH: 2160,
       },
-      /** 🍵 茶话会模式（多代理并行/辩论/圆桌对话，类似 Grok Heavy 的 multi-agent council）
-       *  - mode: "broadcast" 并行独立回答 / "debate" 两轮辩论综合 / "roundtable" 轮流接龙
-       *  - members: 每个成员是 (persona × provider × model) 的组合，自带 label/emoji/color
-       *  - moderatorMemberId: 仅 debate 模式：第二轮综合者，空 = 并行综合（所有成员各自综合一次）
-       *  - rounds / speakerOrder: 仅 roundtable 模式
-       *  默认 enabled=false，老用户升级也无感。 */
-      council: {
-        enabled: false,
-        mode: "broadcast",
-        members: [],
-        moderatorMemberId: "",
-        rounds: 1,
-        speakerOrder: "configured",
-        concurrency: 4,         // 广播模式下同时在飞的成员数（grok2api semaphore 思路）
-      },
+      council: defaultCouncilConfig(),
     },
-    messages: [],           // [{ role, content, ts, attachments?: [{type,name,url/data}] }]
+    messages: [],
     serverMode: false,
-    /** 本机是否有 /api/ai-proxy 端点：能就默认走反代绕开 CORS；能不能要 probe 一下。 */
     proxyAvailable: false,
     _pushTimer: null,
     _proxyProbeStarted: false,
+    _listeners: Object.create(null),
 
-    // 从 sakura-remote 的 localStorage shim 同步读取；再异步尝试从独立 AI 设置表覆盖
+    subscribe(topic, fn) {
+      if (!topic || typeof fn !== "function") return () => {};
+      if (!this._listeners[topic]) this._listeners[topic] = new Set();
+      this._listeners[topic].add(fn);
+      return () => {
+        this._listeners[topic]?.delete(fn);
+      };
+    },
+
+    emit(topic, payload) {
+      const set = this._listeners[topic];
+      if (!set || !set.size) return;
+      for (const fn of [...set]) {
+        try { fn(payload); } catch (_) {}
+      }
+    },
+
     async load() {
       try {
         const raw = localStorage.getItem(AI_KEY);
@@ -120,38 +118,40 @@
       } catch (_) {}
       try {
         const raw = localStorage.getItem(CHAT_KEY);
-        if (raw) {
+        if (raw && (!Array.isArray(this.messages) || !this.messages.length)) {
           const parsed = JSON.parse(raw);
-          // bundle 把空聊天序列化成 null 存到 localStorage 后，这里 raw="null" 会让 messages 被顶成 null。兜底成数组。
-          if (Array.isArray(parsed)) this.messages = parsed;
+          if (Array.isArray(parsed) && parsed.length) this.messages = parsed;
         }
       } catch (_) {}
-      // 终极兜底：messages 永远是数组
+
       if (!Array.isArray(this.messages)) this.messages = [];
       if (!Array.isArray(this.data.personas) || !this.data.personas.length) {
         this.data.personas = DEFAULT_PERSONAS.slice();
       }
-      // 老存档兜底：补齐 council 默认结构
-      if (!this.data.council || typeof this.data.council !== "object") {
-        this.data.council = { enabled: false, mode: "broadcast", members: [], moderatorMemberId: "", rounds: 1, speakerOrder: "configured", concurrency: 4 };
-      }
-      if (!Array.isArray(this.data.council.members)) this.data.council.members = [];
-      if (!["broadcast", "debate", "roundtable"].includes(this.data.council.mode)) this.data.council.mode = "broadcast";
-      // 并行：服务端 hydrate 和反代 probe 一起走，整体阻塞的时间是两个里更长的那个
+      this._normalizeCouncil();
+
       await Promise.all([this._hydrateFromServer(), this._probeProxy()]);
-      // 生图已迁到「图库 → 生图」标签页，聊天面板永远是纯对话。
-      // 必须放在 hydrate 之后清：否则服务端/本地老存档里的 imageMode:true 会被 Object.assign
-      // 复活，导致聊天被错误路由进 /images/generations 生图分支（报「上游不接受当前模型用于图片生成」）。
-      // （app.js 里那处兜底在 IIFE 构造期执行、早于本方法，清不到 hydrate 回来的值。）
+      this._normalizeCouncil();
+
       if (this.data.imageMode) {
         this.data.imageMode = false;
-        try { this.save(); } catch (_) {}
+        try { this.save({ silent: true }); } catch (_) {}
+      }
+      this.emit("loaded", this.data);
+      this.emit("config", this.data);
+      this.emit("messages-hydrated", this.messages);
+    },
+
+    _normalizeCouncil() {
+      if (!this.data.council || typeof this.data.council !== "object") {
+        this.data.council = defaultCouncilConfig();
+      }
+      if (!Array.isArray(this.data.council.members)) this.data.council.members = [];
+      if (!["broadcast", "debate", "roundtable"].includes(this.data.council.mode)) {
+        this.data.council.mode = "broadcast";
       }
     },
 
-    /** 探测本机是否有 /api/ai-proxy 端点。
-     *  端点对无 target 头的 GET 请求统一回 200 + JSON `{ok:true, kind:"sakura-nav-ai-proxy"}`，
-     *  纯静态部署会回 404 或被 SPA 兜底成 200 HTML（content-type 不含 json）。 */
     async _probeProxy() {
       if (this._proxyProbeStarted) return;
       this._proxyProbeStarted = true;
@@ -162,24 +162,20 @@
           const j = await r.json().catch(() => null);
           if (j && j.kind === "sakura-nav-ai-proxy") {
             this.proxyAvailable = true;
-            try { console.log("%c[sakura-nav][ai] proxy available · 默认走 /api/ai-proxy/*", "color:#3aa657"); } catch (_) {}
           }
         }
-      } catch (_) {
-        // 静默失败：保持 proxyAvailable=false
-      }
+      } catch (_) {}
     },
 
     async _hydrateFromServer() {
       try {
         const r = await fetch("/api/ai-settings", { credentials: "same-origin" });
         const ct = (r.headers.get("content-type") || "").toLowerCase();
-        if (!ct.includes("json")) return; // 纯静态部署
+        if (!ct.includes("json")) return;
         const j = await r.json();
         if (!r.ok) return;
         this.serverMode = true;
         if (j && j.empty === true) {
-          // 服务端为空：把当前（本地遗留）数据推上去做一次性迁移
           this._pushNow();
         } else if (j && typeof j === "object") {
           Object.assign(this.data, j);
@@ -187,17 +183,17 @@
             this.data.personas = DEFAULT_PERSONAS.slice();
           }
         }
-        // 进入服务端模式后，清掉浏览器 localStorage 的冗余副本
         try { localStorage.removeItem(AI_KEY); } catch (_) {}
       } catch (_) {}
     },
 
-    save() {
+    save(opts = {}) {
       if (this.serverMode) {
         this._schedulePush();
       } else {
         try { localStorage.setItem(AI_KEY, JSON.stringify(this.data)); } catch (_) {}
       }
+      if (!opts.silent) this.emit("config", this.data);
     },
 
     _schedulePush() {
@@ -205,48 +201,78 @@
       this._pushTimer = setTimeout(() => this._pushNow(), 500);
     },
 
-    async _pushNow() {
+    async flushNow() {
       clearTimeout(this._pushTimer);
       this._pushTimer = null;
-      try {
-        await fetch("/api/ai-settings", {
+      if (this.serverMode) {
+        const r = await fetch("/api/ai-settings", {
           method: "PUT",
           credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(this.data),
         });
+        if (!r.ok) throw new Error("设置保存失败，请稍后重试");
+        return true;
+      }
+      try { localStorage.setItem(AI_KEY, JSON.stringify(this.data)); } catch (_) {}
+      return true;
+    },
+
+    async _pushNow() {
+      try {
+        await this.flushNow();
       } catch (_) {}
     },
 
-    saveMessages() {
+    saveMessages(opts = {}) {
       if (!Array.isArray(this.messages)) this.messages = [];
-      localStorage.setItem(CHAT_KEY, JSON.stringify(this.messages.slice(-200)));
+      try {
+        localStorage.setItem(CHAT_KEY, JSON.stringify(this.messages.slice(-200)));
+      } catch (_) {}
+      if (!opts.silent) this.emit("messages", this.messages);
     },
 
-    currentProvider() { return this.data.providers.find((p) => p.id === this.data.currentProviderId); },
+    selectModel(providerId, model) {
+      if (providerId) {
+        const provider = (this.data.providers || []).find((p) => p.id === providerId);
+        if (!provider) return false;
+        this.data.currentProviderId = provider.id;
+        this.data.currentModel = model || provider.defaultModel || (provider.models || [])[0] || "";
+      } else if (model !== undefined) {
+        this.data.currentModel = model;
+      }
+      this.save();
+      return true;
+    },
+
+    allProviderModels() {
+      return (this.data.providers || []).map((p) => ({
+        provider: p,
+        models: p.models?.length ? p.models.filter(Boolean) : [p.defaultModel].filter(Boolean),
+      }));
+    },
+
+    currentProvider() {
+      return (this.data.providers || []).find((p) => p.id === this.data.currentProviderId);
+    },
+
     currentPersona() {
-      return this.data.personas.find((p) => p.id === this.data.currentPersonaId) ||
-        this.data.personas[0] || DEFAULT_PERSONAS[0];
+      return (this.data.personas || []).find((p) => p.id === this.data.currentPersonaId) ||
+        (this.data.personas || [])[0] ||
+        DEFAULT_PERSONAS[0];
     },
   };
 
-  // ===================== API =====================
+  // ===================== API 与网络请求 =====================
   function normalizeBase(url) {
     if (!url) return "";
     url = url.trim().replace(/\/+$/, "");
     if (!/\/v\d+$/.test(url) && !/\/chat\/completions$/.test(url)) {
-      // 自动补 /v1
       url = url + "/v1";
     }
     return url;
   }
 
-  /** 给定 provider 和子路径（如 "chat/completions"），返回最终请求的 url + headers。
-   *  反代决策：
-   *   - provider.useProxy === true  → 强制走 /api/ai-proxy/*
-   *   - provider.useProxy === false → 强制直连 baseUrl
-   *   - 其它（undefined / null）    → 当本机 /api/ai-proxy 探测可用时默认走反代，不可用就直连
-   *  反代会绕开第三方 baseUrl 的 CORS 限制，所以默认开启对绝大多数中转更友好。 */
   function buildFetchTarget(provider, subPath) {
     const base = normalizeBase(provider.baseUrl);
     const sub = String(subPath || "").replace(/^\/+/, "");
@@ -254,6 +280,7 @@
     if (provider.useProxy === true) useProxy = true;
     else if (provider.useProxy === false) useProxy = false;
     else useProxy = !!(window.AI && window.AI.AIStore && window.AI.AIStore.proxyAvailable);
+
     if (useProxy) {
       return {
         url: "/api/ai-proxy/" + sub,
@@ -266,24 +293,34 @@
     return {
       url: base + "/" + sub,
       headers: {
-        "Authorization": "Bearer " + (provider.apiKey || ""),
+        Authorization: "Bearer " + (provider.apiKey || ""),
       },
     };
   }
 
-  async function fetchModels(provider) {
+  async function fetchModels(provider, signal) {
     const t = buildFetchTarget(provider, "models");
-    const r = await fetch(t.url, { headers: t.headers });
+    const init = signal ? { headers: t.headers, signal } : { headers: t.headers };
+    const r = await fetch(t.url, init);
     if (!r.ok) {
       const txt = await r.text().catch(() => "");
       throw buildHttpError(r.status, txt);
     }
     const data = await r.json();
-    const arr = (data.data || data.models || []).map((m) => m.id || m.name).filter(Boolean);
-    return arr;
+    return (data.data || data.models || []).map((m) => m.id || m.name).filter(Boolean);
   }
 
-  /** 判断错误是否值得 (a) 同模型重试、(b) 切到其它模型继续。 */
+  async function testProvider(provider, signal) {
+    const now = () => (typeof performance !== "undefined" && typeof performance.now === "function"
+      ? performance.now()
+      : Date.now());
+    const t0 = now();
+    const models = await fetchModels(provider, signal);
+    const latencyMs = Math.max(0, Math.round(now() - t0));
+    return { ok: true, count: models.length, models, latencyMs };
+  }
+
+  // ===================== 冷却台账与模型探测 =====================
   function isCooldownError(err) {
     const ue = err?.upstream?.error || err?.upstream || {};
     if (err?.status !== 429) return false;
@@ -291,7 +328,6 @@
       /cool(ing)?[\s_-]?down|all credentials|rate[\s_]?limit|too many/i.test(ue.message || err?.message || "");
   }
 
-  /** 从上游错误体里抠出"还要冷却多少秒"。 */
   function cooldownSeconds(err) {
     const ue = err?.upstream?.error || err?.upstream || {};
     let secs = +ue.reset_seconds || +ue.resets_in_seconds || 0;
@@ -305,14 +341,12 @@
     return secs;
   }
 
-  /** 把一次 cooldown 错误登记到台账（同时记录 UI 模型 + upstream 真实模型）。
-   *  返回这次冷却的剩余秒数，便于调用方做 UI 提示。 */
   function recordCooldown(provider, uiModel, err) {
     const ledger = window.AI.cooldownLedger;
     const upstreamMap = window.AI.upstreamMap;
     const ue = err?.upstream?.error || err?.upstream || {};
     const secs = cooldownSeconds(err);
-    const expire = secs > 0 ? Date.now() + secs * 1000 : Date.now() + 60 * 1000; // 兜底 1 分钟
+    const expire = secs > 0 ? Date.now() + secs * 1000 : Date.now() + 60 * 1000;
     if (uiModel) ledger[provider.id + "::" + uiModel] = expire;
     if (ue.provider && ue.model) {
       const upKey = "upstream::" + ue.provider + "::" + ue.model;
@@ -322,55 +356,43 @@
     return secs;
   }
 
-  /** 把"探测/对话/生图最近一次的结果"写到状态台账，UI 用来挂可用性徽章。
-   *  kind: "ok"   = 最近一次请求成功
-   *        "error"= 最近一次请求失败但不是 cooldown 类（拒绝、参数不兼容、5xx 等）
-   *  cooldown 类不进这里，cooldownLedger 自己有更精确的过期时间。 */
   function recordProbeOk(provider, uiModel) {
     if (!provider?.id || !uiModel) return;
-    const status = window.AI.probeStatus;
-    status[provider.id + "::" + uiModel] = { kind: "ok", ts: Date.now() };
+    window.AI.probeStatus[provider.id + "::" + uiModel] = { kind: "ok", ts: Date.now() };
   }
+
   function recordProbeError(provider, uiModel, err) {
     if (!provider?.id || !uiModel) return;
-    const status = window.AI.probeStatus;
-    status[provider.id + "::" + uiModel] = {
+    window.AI.probeStatus[provider.id + "::" + uiModel] = {
       kind: "error",
       ts: Date.now(),
       msg: String(err?.message || err || "").slice(0, 200),
     };
   }
 
-  /** 解析模型当前应该展示什么状态。优先级 cooldown > error(<5min) > ok(<30min) > unknown。 */
   function getModelStatus(provider, uiModel) {
     if (!provider || !uiModel) return { kind: "unknown" };
     const ledger = window.AI.cooldownLedger;
     const upstreamMap = window.AI.upstreamMap;
     const status = window.AI.probeStatus;
     const now = Date.now();
-    // 1) cooldown 优先
-    const expire = ledger[provider.id + "::" + uiModel] || 0;
-    let coldExpire = expire;
+
+    let coldExpire = ledger[provider.id + "::" + uiModel] || 0;
     const upKey = upstreamMap[provider.id + "::" + uiModel];
     if (upKey) coldExpire = Math.max(coldExpire, ledger[upKey] || 0);
     if (coldExpire > now) {
       return { kind: "cold", remainingMs: coldExpire - now };
     }
-    // 2) probeStatus
+
     const rec = status[provider.id + "::" + uiModel];
     if (rec) {
       const ageMs = now - rec.ts;
       if (rec.kind === "error" && ageMs < 5 * 60 * 1000) return { kind: "error", msg: rec.msg, ageMs };
-      if (rec.kind === "ok"    && ageMs < 30 * 60 * 1000) return { kind: "ok", ageMs };
+      if (rec.kind === "ok" && ageMs < 30 * 60 * 1000) return { kind: "ok", ageMs };
     }
     return { kind: "unknown" };
   }
 
-  /** 定期清理过期的 cooldown 台账与 probeStatus。
-   *  cooldownLedger：value < now 的键立刻删；
-   *  probeStatus：成功记录 30 min 后过期，失败记录 5 min 后过期，与 getModelStatus 保持一致；
-   *  upstreamMap：如果 ui key 已不在台账（既没冷却也没探测记录），相应映射也清。
-   *  返回 {ledger, status, upstream} 三个清理计数，便于调试。 */
   function pruneStaleStatus() {
     const ledger = window.AI?.cooldownLedger;
     const status = window.AI?.probeStatus;
@@ -378,6 +400,7 @@
     if (!ledger || !status || !upstreamMap) return { ledger: 0, status: 0, upstream: 0 };
     const now = Date.now();
     let lc = 0, sc = 0, uc = 0;
+
     for (const k of Object.keys(ledger)) {
       if ((ledger[k] || 0) <= now) { delete ledger[k]; lc++; }
     }
@@ -394,19 +417,18 @@
       const stillKnown = !!status[k];
       if (!stillCold && !stillKnown) { delete upstreamMap[k]; uc++; }
     }
-    if (lc + sc + uc > 0) {
-      try { console.debug("[ai.js] pruned stale status: ledger=" + lc + " status=" + sc + " upstream=" + uc); } catch (_) {}
-    }
     return { ledger: lc, status: sc, upstream: uc };
   }
 
-  // 每 5 分钟自动清理一次；页面回到前台也立刻跑一次（避免长时间挂后台一回来全是过期键）
-  setInterval(pruneStaleStatus, 5 * 60 * 1000);
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") pruneStaleStatus();
-  });
+  if (typeof setInterval === "function") {
+    setInterval(pruneStaleStatus, 5 * 60 * 1000);
+  }
+  if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") pruneStaleStatus();
+    });
+  }
 
-  /** 给定一组 UI 模型，剔除已知冷却的，未冷却在前、冷却的兜底排后。 */
   function rankModels(provider, models) {
     const ledger = window.AI.cooldownLedger;
     const upstreamMap = window.AI.upstreamMap;
@@ -417,12 +439,12 @@
       if (up && (ledger[up] || 0) > now) return true;
       return false;
     };
-    const fresh = [], cold = [];
+    const fresh = [];
+    const cold = [];
     for (const m of models) (isCold(m) ? cold : fresh).push(m);
     return { fresh, cold, ordered: [...fresh, ...cold] };
   }
 
-  /** 对单个模型发一个 1-token 的最小请求；200 返回 true，否则抛 buildHttpError。 */
   async function probeModel(provider, model, signal) {
     const t = buildFetchTarget(provider, "chat/completions");
     const r = await fetch(t.url, {
@@ -445,8 +467,6 @@
     return true;
   }
 
-  /** 顺序探测 provider.models，返回第一个可用的；
-   *  onProgress({index,total,model,status:'probing'|'ok'|'cooldown'|'error',err?}) 用于 UI。 */
   async function findAvailableModel({ provider, signal, onProgress, prefer }) {
     let models = (provider.models || []).filter(Boolean);
     if (!models.length) throw new Error("没有候选模型，请先在设置里加载模型列表");
@@ -473,20 +493,18 @@
         }
         recordProbeError(provider, m, err);
         onProgress?.({ index: i, total: ordered.length, model: m, status: "error", err });
-        // 非冷却错误不记冷却台账，但记到 probeStatus 让徽章显示"⚠ 出错"
       }
     }
     return null;
   }
 
-  /** 发送聊天（支持流式 + 可选自动重试）
-   *  retry: { maxAttempts?: 1~3, delayMs?: 1200, onRetry?(n,total,lastErr) }
-   */
+  // ===================== 流式对话（正文与推理分离） =====================
   async function chat(opts) {
     const { retry } = opts || {};
     const attempts = Math.max(1, Math.min(5, +(retry?.maxAttempts) || 1));
     const baseDelay = +(retry?.delayMs) || 1200;
     let lastErr;
+
     for (let i = 0; i < attempts; i++) {
       if (i > 0) {
         try { retry?.onRetry?.(i, attempts, lastErr); } catch (_) {}
@@ -502,18 +520,13 @@
         if (err?.name === "AbortError") throw err;
         const cool = isCooldownError(err);
         const gw = isRetryableGatewayError(err);
-        if (cool) {
-          recordCooldown(opts.provider, opts.model, err);
-        } else {
-          recordProbeError(opts.provider, opts.model, err);
-        }
+        if (cool) recordCooldown(opts.provider, opts.model, err);
+        else recordProbeError(opts.provider, opts.model, err);
         if (!cool && !gw) throw err;
         if (cool) {
-          // 仅在剩余冷却时间「比我们要等的还短」时继续重试，避免毫无意义的等待
           const need = cooldownSeconds(err);
           if (need > 0 && need * 1000 > baseDelay * attempts) throw err;
         }
-        // 524 / 504 已经在 isRetryableGatewayError 里被排除：那种慢失败再重试一遍就是双倍痛苦
       }
     }
     throw lastErr;
@@ -521,15 +534,15 @@
 
   function sleepWithSignal(ms, signal) {
     return new Promise((resolve, reject) => {
-      const t = setTimeout(resolve, ms);
+      const timer = setTimeout(resolve, ms);
       if (!signal) return;
-      const onAbort = () => { clearTimeout(t); reject(new DOMException("Aborted", "AbortError")); };
+      const onAbort = () => { clearTimeout(timer); reject(new DOMException("Aborted", "AbortError")); };
       if (signal.aborted) onAbort();
       else signal.addEventListener("abort", onAbort, { once: true });
     });
   }
 
-  async function chatRequest({ provider, model, messages, signal, onDelta, temperature }) {
+  async function chatRequest({ provider, model, messages, signal, onDelta, onReasoning, temperature }) {
     const t = buildFetchTarget(provider, "chat/completions");
     const body = {
       model,
@@ -551,122 +564,175 @@
       throw buildHttpError(r.status, txt);
     }
 
+    let content = "";
+    let fullReasoning = "";
+
+    const handleParsed = (j) => {
+      const choice = j?.choices?.[0] || {};
+      const src = choice.delta || choice.message || {};
+      const { text, reasoning } = extractChunk(src);
+      if (reasoning) {
+        fullReasoning += reasoning;
+        onReasoning?.(reasoning, fullReasoning);
+      }
+      if (text) {
+        content += text;
+        onDelta?.(text, content);
+      }
+    };
+
+    // 兼容部分服务忽略 stream:true 直接返回 application/json
+    const ct = (r.headers?.get?.("content-type") || "").toLowerCase();
+    if (ct.includes("application/json") && !ct.includes("text/event-stream")) {
+      const j = await r.json().catch(() => null);
+      if (j) handleParsed(j);
+      return content;
+    }
+
     const reader = r.body.getReader();
     const decoder = new TextDecoder("utf-8");
     let buf = "";
-    let content = "";
+
+    const processLine = (rawLine) => {
+      const line = rawLine.trim();
+      if (!line || !line.startsWith("data:")) return false;
+      const payload = line.slice(5).trim();
+      if (payload === "[DONE]") return true;
+      try {
+        handleParsed(JSON.parse(payload));
+      } catch (_) {}
+      return false;
+    };
+
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
       buf += decoder.decode(value, { stream: true });
       let idx;
       while ((idx = buf.indexOf("\n")) >= 0) {
-        const line = buf.slice(0, idx).trim();
+        const line = buf.slice(0, idx);
         buf = buf.slice(idx + 1);
-        if (!line) continue;
-        if (!line.startsWith("data:")) continue;
-        const payload = line.slice(5).trim();
-        if (payload === "[DONE]") { return content; }
-        try {
-          const j = JSON.parse(payload);
-          const choice = j.choices?.[0] || {};
-          const src = choice.delta || choice.message || {};
-          const chunk = extractChunk(src);
-          if (chunk) {
-            content += chunk;
-            onDelta?.(chunk, content);
-          }
-        } catch (_) {}
+        if (processLine(line)) return content;
       }
     }
+    buf += decoder.decode();
+    if (buf.trim()) processLine(buf);
     return content;
   }
 
-  /** 从一条 delta/message 中提取“可拼接到正文里的字符串”，
-   *  覆盖 OpenAI / Anthropic / Gemini 兼容层等常见图片返回形态。 */
+  function extractReasoningValue(val) {
+    if (!val) return "";
+    if (typeof val === "string") return val;
+    if (Array.isArray(val)) {
+      let out = "";
+      for (const part of val) {
+        if (!part) continue;
+        if (typeof part === "string") out += part;
+        else if (typeof part.text === "string") out += part.text;
+        else if (typeof part.thinking === "string") out += part.thinking;
+        else if (typeof part.reasoning === "string") out += part.reasoning;
+      }
+      return out;
+    }
+    if (typeof val === "object") {
+      if (typeof val.text === "string") return val.text;
+      if (typeof val.thinking === "string") return val.thinking;
+    }
+    return "";
+  }
+
+  /** 从一条 delta/message 中分离提取正文与推理：{ text, reasoning }。
+   *  - text 仅提取正文文本与图片（content, images, image）
+   *  - reasoning 提取 reasoning_content / reasoning（及 content 数组内的 thinking/reasoning 段） */
   function extractChunk(src) {
-    if (!src) return "";
-    let out = "";
+    if (!src) return { text: "", reasoning: "" };
+    let text = "";
+    let reasoning = "";
+
     const c = src.content;
     if (typeof c === "string") {
-      out += c;
+      text += c;
     } else if (Array.isArray(c)) {
       for (const part of c) {
         if (!part) continue;
-        if (typeof part === "string") { out += part; continue; }
-        if (part.type === "text" && part.text) { out += part.text; continue; }
+        if (typeof part === "string") { text += part; continue; }
+        if (part.type === "thinking" || part.type === "reasoning") {
+          reasoning += extractReasoningValue(part.thinking ?? part.text ?? part.reasoning);
+          continue;
+        }
+        if (part.type === "text" && part.text) { text += part.text; continue; }
         if (part.type === "image_url") {
           const u = typeof part.image_url === "string" ? part.image_url : part.image_url?.url;
-          if (u) out += "\n\n![image](" + u + ")\n\n";
+          if (u) text += "\n\n![image](" + u + ")\n\n";
           continue;
         }
         if (part.type === "image" && part.source) {
           const mime = part.source.media_type || "image/png";
-          if (part.source.data) out += "\n\n![image](data:" + mime + ";base64," + part.source.data + ")\n\n";
-          else if (part.source.url) out += "\n\n![image](" + part.source.url + ")\n\n";
+          if (part.source.data) text += "\n\n![image](data:" + mime + ";base64," + part.source.data + ")\n\n";
+          else if (part.source.url) text += "\n\n![image](" + part.source.url + ")\n\n";
           continue;
         }
         if (part.type === "output_image" || part.type === "image_generation") {
           const b64 = part.image_base64 || part.b64_json || part.data;
-          if (b64) out += "\n\n![image](data:image/png;base64," + b64 + ")\n\n";
-          else if (part.url) out += "\n\n![image](" + part.url + ")\n\n";
+          if (b64) text += "\n\n![image](data:image/png;base64," + b64 + ")\n\n";
+          else if (part.url) text += "\n\n![image](" + part.url + ")\n\n";
           continue;
         }
       }
     }
-    // 部分服务把图片放到独立字段
+
     const imgs = src.images || src.image || [];
     const arr = Array.isArray(imgs) ? imgs : [imgs];
     for (const img of arr) {
       if (!img) continue;
-      const u = (typeof img === "string") ? img :
-        (img.image_url?.url || img.url || img.src ||
-          (img.b64_json ? "data:image/png;base64," + img.b64_json : "") ||
-          (img.data && img.media_type ? "data:" + img.media_type + ";base64," + img.data : ""));
+      const u = typeof img === "string" ? img : (
+        img.image_url?.url || img.url || img.src ||
+        (img.b64_json ? "data:image/png;base64," + img.b64_json : "") ||
+        (img.data && img.media_type ? "data:" + img.media_type + ";base64," + img.data : "")
+      );
       if (!u) continue;
-      out += /^data:|^https?:/.test(u) ? "\n\n![image](" + u + ")\n\n"
-                                       : "\n\n![image](data:image/png;base64," + u + ")\n\n";
+      text += /^data:|^https?:/.test(u)
+        ? "\n\n![image](" + u + ")\n\n"
+        : "\n\n![image](data:image/png;base64," + u + ")\n\n";
     }
-    if (typeof src.reasoning === "string" && !out) out += src.reasoning;
-    return out;
+
+    const rawReasoning = (src.reasoning_content !== undefined && src.reasoning_content !== null)
+      ? src.reasoning_content
+      : src.reasoning;
+    if (rawReasoning) {
+      reasoning += extractReasoningValue(rawReasoning);
+    }
+
+    return { text, reasoning };
   }
 
-  /** 5xx 网关类错误（502/503/504/520~524 等）— 通常是上游临时不可达 / 超时。 */
+  // ===================== HTTP 错误格式化 =====================
   function isGatewayError(err) {
     const s = +err?.status;
-    if (!(s >= 500 && s < 600)) return false;
-    // 501 是 Not Implemented，不属于"重试一下可能就好了"，排除
-    if (s === 501) return false;
-    return true;
+    return s >= 500 && s < 600 && s !== 501;
   }
 
-  /** 网关错误里"值得重试"的子集。
-   *  - 524 / 504：等满 100s 才返回，再重试一次又是 100s，对用户体验是双倍痛苦，跳过。
-   *  - 502 / 503 / 520-523：通常几秒内就 fail（origin 拒连/重启中），重试有意义。 */
   function isRetryableGatewayError(err) {
     const s = +err?.status;
     if (s === 524 || s === 504) return false;
     return isGatewayError(err);
   }
 
-  /** 从 HTML 错误页里抠出一行人话；抠不到就返回空。 */
   function summarizeHtml(html) {
     if (!html) return "";
     const tt = html.match(/<title>([^<]+)<\/title>/i)?.[1]
-            || html.match(/<h1[^>]*>([^<]+)<\/h1>/i)?.[1]
-            || html.match(/<h2[^>]*>([^<]+)<\/h2>/i)?.[1]
-            || "";
+      || html.match(/<h1[^>]*>([^<]+)<\/h1>/i)?.[1]
+      || html.match(/<h2[^>]*>([^<]+)<\/h2>/i)?.[1]
+      || "";
     return tt.replace(/\s+/g, " ").trim();
   }
 
-  /** 把上游错误体翻译成更友好的 Error。 */
   function buildHttpError(status, text) {
     let friendly = "HTTP " + status;
     let parsed = null;
     const t = String(text || "").trim();
     const looksHtml = /^\s*(<!doctype|<html|<\?xml)/i.test(t) || /<\/(html|body)>/i.test(t);
     if (!looksHtml) {
-      // 兼容 “上游 AI 返回错误：{...json...}” 这种被中转包了一层的字符串
       const jsonStart = t.indexOf("{");
       if (jsonStart >= 0) {
         try { parsed = JSON.parse(t.slice(jsonStart)); } catch (_) {}
@@ -677,16 +743,17 @@
     const msg = e.message || e.error_msg || "";
     const isLimit = e.type === "usage_limit_reached" || /usage[_ ]?limit|rate[_ ]?limit|too many/i.test(msg) || status === 429;
     const isCooldown = e.code === "model_cooldown" || /cool(ing)?[ _-]?down/i.test(msg);
+
     let secs = +e.resets_in_seconds || +e.reset_seconds || 0;
     if (!secs && e.resets_at) secs = Math.max(0, +e.resets_at - Math.floor(Date.now() / 1000));
     if (!secs && typeof e.reset_time === "string") {
-      // 形如 "50m46s" / "1h2m3s"
-      const mm = e.reset_time.match(/(\d+)\s*h/i);
-      const ss = e.reset_time.match(/(\d+)\s*m(?!s)/i);
-      const ts = e.reset_time.match(/(\d+)\s*s/i);
-      secs = (+(mm?.[1] || 0)) * 3600 + (+(ss?.[1] || 0)) * 60 + (+(ts?.[1] || 0));
+      const h = +(e.reset_time.match(/(\d+)\s*h/i)?.[1] || 0);
+      const m = +(e.reset_time.match(/(\d+)\s*m(?!s)/i)?.[1] || 0);
+      const s = +(e.reset_time.match(/(\d+)\s*s/i)?.[1] || 0);
+      secs = h * 3600 + m * 60 + s;
     }
     const when = secs ? humanDuration(secs) : "稍后";
+
     if (isCooldown) {
       const m = e.model ? `「${e.model}」` : "";
       const p = e.provider ? `（provider: ${e.provider}）` : "";
@@ -708,6 +775,7 @@
     } else if (t) {
       friendly = `HTTP ${status}：${t.slice(0, 240)}`;
     }
+
     const err = new Error(friendly);
     err.status = status;
     err.upstream = parsed;
@@ -727,61 +795,62 @@
     return rh ? `${d} 天 ${rh} 小时` : `${d} 天`;
   }
 
-  const { isGeminiImageModel, formatImageErrorMessage, IMAGE_SIZES, IMAGE_QUALITIES, imageRequest, imageEditRequest } = window.createAIImageAPI({
-    buildFetchTarget, buildHttpError, sleepWithSignal, recordProbeOk, recordProbeError,
-    recordCooldown, isCooldownError, cooldownSeconds, isRetryableGatewayError,
-  });
+  const imageApi = typeof window.createAIImageAPI === "function"
+    ? window.createAIImageAPI({
+        buildFetchTarget, buildHttpError, sleepWithSignal, recordProbeOk, recordProbeError,
+        recordCooldown, isCooldownError, cooldownSeconds, isRetryableGatewayError,
+      })
+    : {
+        isGeminiImageModel: () => false,
+        formatImageErrorMessage: (e) => String(e?.message || e || ""),
+        IMAGE_SIZES: [],
+        IMAGE_QUALITIES: [],
+      };
+  const { isGeminiImageModel, formatImageErrorMessage, IMAGE_SIZES, IMAGE_QUALITIES } = imageApi;
 
   // ===================== 消息构造 =====================
+  function flattenHistory(messages) {
+    return (messages || [])
+      .slice(-20)
+      .filter((m) => !m.councilHidden)
+      .map((m) => {
+        const text = typeof m.content === "string" ? m.content : (m.content?.text || "");
+        if (m.councilMember) {
+          return { role: m.role, content: `[${m.councilMember.label}]: ${text}` };
+        }
+        return { role: m.role, content: text };
+      });
+  }
+
+  function buildUserPayload(userText, attachments) {
+    const imgs = (attachments || []).filter((a) => a.type === "image" && a.dataUrl);
+    if (imgs.length) {
+      const content = [{ type: "text", text: userText || "（请分析图片）" }];
+      for (const a of imgs) content.push({ type: "image_url", image_url: { url: a.dataUrl } });
+      return content;
+    }
+    let content = userText || "";
+    const texts = (attachments || []).filter((a) => a.type === "text" && a.text);
+    if (texts.length) {
+      content += "\n\n【附件内容】\n";
+      for (const a of texts) content += "\n--- " + a.name + " ---\n" + a.text + "\n";
+    }
+    return content;
+  }
+
   async function buildMessages(userText, attachments) {
     const persona = AIStore.currentPersona();
     let system = persona.prompt || "";
     if (AIStore.data.customSignature) system += "\n\n【用户的签名/资料】\n" + AIStore.data.customSignature;
-    // 附带当前导航数据上下文 + 指令协议
-    const navCtx = buildNavContext();
-    system += "\n\n" + navCtx + NAV_ACTION_SPEC;
-
-    const history = AIStore.messages
-      .slice(-20)
-      // 茶话会消息（多代理回答）扁平化成 [代理名]: 内容；普通消息保留 role
-      .filter((m) => !m.councilHidden)
-      .map((m) => {
-        if (m.councilMember) {
-          return {
-            role: m.role,
-            content: `[${m.councilMember.label}]: ${typeof m.content === "string" ? m.content : (m.content?.text || "")}`,
-          };
-        }
-        return { role: m.role, content: typeof m.content === "string" ? m.content : (m.content?.text || "") };
-      });
-
-    // 当前用户消息
-    let content;
-    const imgs = (attachments || []).filter((a) => a.type === "image" && a.dataUrl);
-    if (imgs.length) {
-      content = [{ type: "text", text: userText || "（请分析图片）" }];
-      for (const a of imgs) content.push({ type: "image_url", image_url: { url: a.dataUrl } });
-    } else {
-      content = userText || "";
-      // 对于文本附件，把内容追加到消息
-      const texts = (attachments || []).filter((a) => a.type === "text" && a.text);
-      if (texts.length) {
-        content += "\n\n【附件内容】\n";
-        for (const a of texts) content += "\n--- " + a.name + " ---\n" + a.text + "\n";
-      }
-    }
+    system += "\n\n" + buildNavContext() + NAV_ACTION_SPEC;
 
     return [
       { role: "system", content: system },
-      ...history,
-      { role: "user", content },
+      ...flattenHistory(AIStore.messages),
+      { role: "user", content: buildUserPayload(userText, attachments) },
     ];
   }
 
-  /** 茶话会模式：为某个成员构造 messages；
-   *  - 用成员自己的 persona 而不是 AIStore.currentPersona
-   *  - 系统提示尾部加 "你的代理名：xxx"，让模型知道自己的身份
-   *  - extraSystem：可选的额外指令（辩论第二轮的"综合反驳"prompt 就走这里） */
   async function buildMessagesForMember(member, userText, attachments, opts = {}) {
     const personaList = AIStore.data.personas || [];
     const persona = personaList.find((p) => p.id === member.personaId)
@@ -789,41 +858,24 @@
       || DEFAULT_PERSONAS[0];
     let system = persona.prompt || "";
     if (AIStore.data.customSignature) system += "\n\n【用户的签名/资料】\n" + AIStore.data.customSignature;
-    const navCtx = buildNavContext();
-    system += "\n\n" + navCtx + NAV_ACTION_SPEC;
+    system += "\n\n" + buildNavContext() + NAV_ACTION_SPEC;
     system += `\n\n【茶话会身份】你是"${member.label}"。回答时不需要在开头自报名字（前端会自动加标签）。`;
-    // 深度研究预设里成员自带 systemPromptOverride（角色偏置），覆盖默认 persona system 段后半部分
     if (member.systemPromptOverride) system += "\n\n【角色定位】" + member.systemPromptOverride;
     if (opts.extraSystem) system += "\n\n" + opts.extraSystem;
 
-    const history = AIStore.messages
-      .slice(-20)
-      .filter((m) => !m.councilHidden)
-      .map((m) => {
-        if (m.councilMember) {
-          return { role: m.role, content: `[${m.councilMember.label}]: ${typeof m.content === "string" ? m.content : (m.content?.text || "")}` };
-        }
-        return { role: m.role, content: typeof m.content === "string" ? m.content : (m.content?.text || "") };
-      });
-
-    let content;
-    const imgs = (attachments || []).filter((a) => a.type === "image" && a.dataUrl);
-    if (imgs.length) {
-      content = [{ type: "text", text: userText || "（请分析图片）" }];
-      for (const a of imgs) content.push({ type: "image_url", image_url: { url: a.dataUrl } });
-    } else {
-      content = userText || "";
-      const texts = (attachments || []).filter((a) => a.type === "text" && a.text);
-      if (texts.length) {
-        content += "\n\n【附件内容】\n";
-        for (const a of texts) content += "\n--- " + a.name + " ---\n" + a.text + "\n";
+    let content = buildUserPayload(userText, attachments);
+    if (opts.extraUser) {
+      if (Array.isArray(content)) {
+        const firstText = content[0]?.text || "";
+        content = [{ type: "text", text: firstText + "\n\n" + opts.extraUser }, ...content.slice(1)];
+      } else {
+        content = content + "\n\n" + opts.extraUser;
       }
     }
-    if (opts.extraUser) content = (typeof content === "string" ? content : (content[0]?.text || "")) + "\n\n" + opts.extraUser;
 
     return [
       { role: "system", content: system },
-      ...history,
+      ...flattenHistory(AIStore.messages),
       { role: "user", content },
     ];
   }
@@ -835,7 +887,6 @@
       sample: g.links.slice(0, 5).map((l) => l.name),
     }));
     let ctx = "【当前导航数据摘要】\n" + JSON.stringify(groups, null, 2);
-    // 今日日历（如果 Cal 已加载）
     try {
       if (window.CalUtils && window.Cal) {
         const today = window.CalUtils.today().map(({ task, ts }) => ({
@@ -851,15 +902,15 @@
         ctx += "\n\n【即将到来】\n" + JSON.stringify(upcoming, null, 2);
       }
     } catch (_) {}
-    // 当前日期时间
-    ctx += "\n\n【当前时间】\n" + new Date().toLocaleString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", weekday: "long" });
+    ctx += "\n\n【当前时间】\n" + new Date().toLocaleString("zh-CN", {
+      year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", weekday: "long",
+    });
     return ctx;
   }
 
-  // ===================== 指令执行 =====================
+  // ===================== 指令解析与执行 =====================
   function parseActions(text) {
     const blocks = [];
-    // 匹配 ```nav-action ... ```（语言标签可省略或变体）
     const re = /```(?:nav-action|nav|json)?\s*\n([\s\S]*?)```/gi;
     let m;
     while ((m = re.exec(text))) {
@@ -868,7 +919,6 @@
       try {
         const j = JSON.parse(body);
         const arr = Array.isArray(j) ? j : [j];
-        // 只保留看起来像我们指令的
         if (arr.every((x) => x && typeof x.op === "string")) blocks.push(...arr);
       } catch (_) {}
     }
@@ -888,14 +938,14 @@
       }
       return null;
     };
-    const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+    const nextId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 
     for (const a of actions) {
       try {
         switch (a.op) {
           case "add_group": {
             if (findGroup(a.name)) { notes.push(`分组已存在：${a.name}`); fail++; break; }
-            Store.state.groups.push({ id: uid(), name: a.name, color: a.color || "#ff8fab", links: [] });
+            Store.state.groups.push({ id: nextId(), name: a.name, color: a.color || "#ff8fab", links: [] });
             ok++; notes.push(`已添加分组：${a.name}`);
             break;
           }
@@ -916,12 +966,12 @@
           case "add_link": {
             let g = findGroup(a.group);
             if (!g) {
-              g = { id: uid(), name: a.group || "未分类", color: "#ff8fab", links: [] };
+              g = { id: nextId(), name: a.group || "未分类", color: "#ff8fab", links: [] };
               Store.state.groups.push(g);
               notes.push(`自动创建分组：${g.name}`);
             }
             if (g.links.some((x) => x.url === a.url)) { notes.push(`已存在：${a.name || a.url}`); fail++; break; }
-            g.links.push({ id: uid(), name: a.name || a.url, url: a.url, icon: a.icon || "", desc: a.desc || "" });
+            g.links.push({ id: nextId(), name: a.name || a.url, url: a.url, icon: a.icon || "", desc: a.desc || "" });
             ok++; notes.push(`已添加：${a.name || a.url} → ${g.name}`);
             break;
           }
@@ -942,7 +992,7 @@
             if (!hit) { notes.push(`未找到 URL：${a.url}`); fail++; break; }
             let dst = findGroup(a.toGroup);
             if (!dst) {
-              dst = { id: uid(), name: a.toGroup, color: "#ff8fab", links: [] };
+              dst = { id: nextId(), name: a.toGroup, color: "#ff8fab", links: [] };
               Store.state.groups.push(dst);
             }
             hit.g.links = hit.g.links.filter((x) => x.id !== hit.l.id);
@@ -950,7 +1000,6 @@
             ok++; notes.push(`已移动：${hit.l.name} → ${dst.name}`);
             break;
           }
-          // ===================== 日历 ops =====================
           case "add_task": {
             if (!window.Cal) { notes.push("日历未就绪"); fail++; break; }
             const startAt = parseDateLike(a.startAt);
@@ -1017,19 +1066,20 @@
   function parseDateLike(s) {
     if (!s) return null;
     if (typeof s === "number") return s;
-    // 支持 "2026-05-01", "2026-05-01 14:30", "2026-05-01T14:30"
     const t = Date.parse(String(s).replace(" ", "T"));
     return isNaN(t) ? null : t;
   }
+
   function normalizeRepeat(r) {
-    if (!r || typeof r === "string" && r === "none") return { type: "none", interval: 1 };
+    if (!r || (typeof r === "string" && r === "none")) return { type: "none", interval: 1 };
     if (typeof r === "string") {
-      // 简写："weekly:MON,WED"
       const [type, rest] = r.split(":");
       const obj = { type, interval: 1 };
       if (type === "weekly" && rest) {
         const map = { SU: 0, MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6, MON: 1, TUE: 2, WED: 3, THU: 4, FRI: 5, SAT: 6, SUN: 0 };
-        obj.weekDays = rest.split(",").map((x) => map[x.trim().toUpperCase().slice(0, 3)] ?? map[x.trim().toUpperCase().slice(0, 2)]).filter((x) => x != null);
+        obj.weekDays = rest.split(",")
+          .map((x) => map[x.trim().toUpperCase().slice(0, 3)] ?? map[x.trim().toUpperCase().slice(0, 2)])
+          .filter((x) => x != null);
       }
       return obj;
     }
@@ -1040,128 +1090,31 @@
     return out;
   }
 
-  // ===================== Markdown 渲染 + 媒体检测 =====================
+  // ===================== Markdown 渲染（委托 AIMarkdown） =====================
   const ESC_MAP = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
   const esc = (s) => String(s || "").replace(/[&<>"']/g, (c) => ESC_MAP[c]);
 
-  function renderMarkdown(src) {
+  function renderMarkdown(src, opts) {
     if (!src) return "";
-    let s = src;
-    // 1. 提取代码块占位（稍后原样还原）
-    const blocks = [];
-    s = s.replace(/```([\w-]*)\n?([\s\S]*?)```/g, (_, lang, code) => {
-      const i = blocks.length;
-      blocks.push({ lang: (lang || "").toLowerCase(), code });
-      return `\u0000BLOCK${i}\u0000`;
-    });
-
-    // 2. 提取行内代码
-    const inlines = [];
-    s = s.replace(/`([^`\n]+)`/g, (_, c) => {
-      const i = inlines.length;
-      inlines.push(c);
-      return `\u0000INL${i}\u0000`;
-    });
-
-    // 3. 转义
-    s = esc(s);
-
-    // 4. 行内样式（在已转义文本上替换）
-    s = s
-      .replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>")
-      .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<i>$2</i>");
-
-    // 5. 图片 ![alt](url) —— 放在链接之前；同时支持 data:image/ 的 base64 直链
-    s = s.replace(/!\[([^\]]*)\]\(((?:https?:|data:image\/)[^\s)]+)\)/g, (_, t, u) =>
-      imageHTML(u, t));
-    // 6. 链接 [text](url)
-    s = s.replace(/\[([^\]]+)\]\(((?:https?|mailto):[^\s)]+)\)/g, (_, t, u) =>
-      `<a href="${u}" target="_blank" rel="noopener">${t}</a>`);
-    // 7. 自动识别裸 URL
-    s = s.replace(/(^|[\s(])((?:https?:\/\/)[^\s<>()]+)/g, (_, pre, url) => {
-      const clean = url.replace(/[.,;:!?]+$/, "");
-      return pre + linkifyMedia(clean);
-    });
-
-    // 8. 标题
-    s = s.replace(/(^|\n)######\s+([^\n]+)/g, "$1<h6>$2</h6>")
-         .replace(/(^|\n)#####\s+([^\n]+)/g, "$1<h5>$2</h5>")
-         .replace(/(^|\n)####\s+([^\n]+)/g, "$1<h4>$2</h4>")
-         .replace(/(^|\n)###\s+([^\n]+)/g, "$1<h3>$2</h3>")
-         .replace(/(^|\n)##\s+([^\n]+)/g, "$1<h2>$2</h2>")
-         .replace(/(^|\n)#\s+([^\n]+)/g, "$1<h1>$2</h1>");
-
-    // 9. 列表
-    s = s.replace(/(^|\n)(?:- |\* )([^\n]+)/g, "$1<li>$2</li>");
-    s = s.replace(/(<li>[\s\S]+?<\/li>)(?!\s*<li>)/g, "<ul>$1</ul>");
-
-    // 10. 段落
-    s = s.split(/\n{2,}/).map((p) => {
-      const t = p.trim();
-      if (!t) return "";
-      if (/^<(h\d|ul|ol|blockquote|pre|img|div)/i.test(t)) return p;
-      if (/\u0000BLOCK\d+\u0000/.test(p)) return p;
-      return "<p>" + p.replace(/\n/g, "<br>") + "</p>";
-    }).join("\n");
-
-    // 11. 还原行内代码
-    s = s.replace(/\u0000INL(\d+)\u0000/g, (_, i) => `<code>${esc(inlines[+i])}</code>`);
-
-    // 12. 还原代码块
-    s = s.replace(/\u0000BLOCK(\d+)\u0000/g, (_, i) => {
-      const b = blocks[+i];
-      if (b.lang === "nav-action" || b.lang === "nav") {
-        // 编码放到属性里，避免被 HTML 解析；渲染层解析后生成交互卡
-        return `<div class="ai-action-placeholder" data-code="${esc(b.code)}"></div>`;
-      }
-      return `<pre><code class="lang-${esc(b.lang)}">${esc(b.code)}</code></pre>`;
-    });
-
-    return s;
-  }
-
-  // 常见 AI 图片生成 / 图床域名（无扩展名也按图片处理）
-  const IMG_HOST_RE = /(oaidalleapiprodscus\.blob\.core\.windows\.net|files\.oaiusercontent\.com|cdn\.openai\.com|image\.pollinations\.ai|images\.unsplash\.com|cdn\.discordapp\.com\/attachments|replicate\.delivery|cdn\.midjourney\.com|imagedelivery\.net|gateway\.ai\.cloudflare\.com\/.+\/image|api\.siliconflow\.cn\/.+\/image)/i;
-
-  function linkifyMedia(url) {
-    const clean = url.replace(/[.,;:!?]+$/, "");
-    if (/^data:image\//i.test(clean)) return imageHTML(clean, "");
-    if (/\.(png|jpe?g|gif|webp|bmp|svg)(\?|$|#)/i.test(clean) || IMG_HOST_RE.test(clean)) {
-      return imageHTML(clean, "");
+    if (window.AIMarkdown && typeof window.AIMarkdown.render === "function") {
+      return window.AIMarkdown.render(src, opts);
     }
-    if (/\.(mp4|webm|mov)(\?|$)/i.test(clean)) {
-      return `<video class="ai-inline-video" src="${clean}" controls preload="metadata"></video>`;
-    }
-    if (/\.(mp3|wav|ogg|m4a)(\?|$)/i.test(clean)) {
-      return `<audio class="ai-inline-audio" src="${clean}" controls></audio>`;
-    }
-    return `<a href="${clean}" target="_blank" rel="noopener">${clean}</a>`;
-  }
-
-  /** 渲染单张可预览/下载的内联图。点击图片 → 灯箱；右上角悬浮按钮可直接下载。 */
-  function imageHTML(src, alt) {
-    const a = alt || "";
-    return (
-      `<figure class="ai-img-figure">` +
-        `<img class="ai-inline-img" src="${src}" alt="${a}" loading="lazy" referrerpolicy="no-referrer" />` +
-        `<div class="ai-img-tools">` +
-          `<button type="button" class="ai-img-btn" data-img-act="open" title="新窗口打开">↗</button>` +
-          `<button type="button" class="ai-img-btn" data-img-act="download" title="下载">⬇</button>` +
-        `</div>` +
-      `</figure>`
-    );
+    return "<p>" + esc(src).replace(/\r\n?/g, "\n").replace(/\n/g, "<br>") + "</p>";
   }
 
   // ===================== 文件 → 消息附件 =====================
   async function fileToAttachment(file) {
-    const isImg = file.type.startsWith("image/");
-    if (isImg) {
+    if (file.type.startsWith("image/")) {
       const dataUrl = await readAsDataURL(file);
       return { type: "image", name: file.name, dataUrl, size: file.size };
     }
-    // 文本/JSON/HTML/MD
     if (file.size > 200 * 1024) {
-      return { type: "text", name: file.name, text: `（文件过大，已截断首 200KB）\n\n` + (await readAsText(file)).slice(0, 200_000), size: file.size };
+      return {
+        type: "text",
+        name: file.name,
+        text: "（文件过大，已截断首 200KB）\n\n" + (await readAsText(file)).slice(0, 200_000),
+        size: file.size,
+      };
     }
     return { type: "text", name: file.name, text: await readAsText(file), size: file.size };
   }
@@ -1173,9 +1126,10 @@
     AIStore,
     DEFAULT_PERSONAS,
     fetchModels,
+    testProvider,
     chat,
-    generateImage: options => window.AITasks.generate(options),
-    generateImageEdit: options => window.AITasks.generate(options, true),
+    generateImage: (options) => window.AITasks.generate(options),
+    generateImageEdit: (options) => window.AITasks.generate(options, true),
     isGeminiImageModel,
     formatImageErrorMessage,
     IMAGE_SIZES,
@@ -1195,7 +1149,6 @@
     getModelStatus,
     pruneStaleStatus,
     rankModels,
-    /** 创建一个茶话会成员模板。providerId / model 默认沿用当前；persona 默认 nav。 */
     makeCouncilMember(opts = {}) {
       const provider = opts.providerId
         ? AIStore.data.providers.find((p) => p.id === opts.providerId)
@@ -1206,7 +1159,6 @@
       const palette = ["#ff6b8a", "#7c83fa", "#3aa66e", "#ff9d4a", "#ad6dff", "#ec4899", "#0ea5e9", "#f59e0b"];
       const used = (AIStore.data.council?.members || []).map((m) => m.color);
       const color = opts.color || palette.find((c) => !used.includes(c)) || palette[Math.floor(Math.random() * palette.length)];
-      // persona name 形如 "🌸 导航管家"：第一段是 emoji，其余是文字；对没有空格的兜底为整名
       const personaName = persona?.name || "代理";
       const firstSpace = personaName.indexOf(" ");
       const emojiPart = firstSpace > 0 ? personaName.slice(0, firstSpace) : "🌸";
@@ -1223,18 +1175,10 @@
     },
     probeModel,
     findAvailableModel,
-    /** key = `${providerId}::${uiModel}` 或 `upstream::${provider}::${model}`，value = 冷却到期 Date.now() ms */
     cooldownLedger: Object.create(null),
-    /** key = `${providerId}::${uiModel}`, value = `upstream::${provider}::${model}` */
     upstreamMap: Object.create(null),
-    /** key = `${providerId}::${uiModel}`, value = { kind:"ok"|"error", ts:ms, msg? } */
     probeStatus: Object.create(null),
     uid: () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36),
-    /** 简易 async 信号量。借鉴 grok2api 里 `_get_upload_sem()` 的"懒加载 + 配置驱动"思路。
-     *  用法：const sem = AI.semaphore(4); await sem.run(() => doWork());
-     *  - 同一时刻最多 n 个 fn 在执行，超出的排队等待
-     *  - fn 抛错也会释放许可；调用方自己包 try/catch
-     */
     semaphore(n) {
       const cap = Math.max(1, n | 0);
       let inFlight = 0;
@@ -1245,7 +1189,7 @@
       });
       const release = () => {
         const next = waiters.shift();
-        if (next) next();          // 让下一位拿到许可，inFlight 不变
+        if (next) next();
         else inFlight--;
       };
       return {
@@ -1258,9 +1202,6 @@
         },
       };
     },
-    /** 给定 provider + 当前模型 + 已试过的模型集合，挑下一个"最不可能坏"的备选。
-     *  借鉴 grok2api executor 的 fallback 思路：失败后用 rankModels 顺序取下一个未试过的。
-     *  返回 null 表示没有更多备选可用。 */
     pickNextModelFor(provider, currentModel, triedSet) {
       const all = (provider?.models || []).filter(Boolean);
       if (!all.length) return null;

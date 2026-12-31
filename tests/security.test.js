@@ -50,6 +50,7 @@ test('cloud sync strips all sync credentials and login hashes while private back
   storage.setItem('sakura_nav_sync_v1', JSON.stringify(sync));
   storage.setItem('sakura_nav_ai_v1', JSON.stringify({ providers: [{ id: 'p', apiKey }] }));
   storage.setItem('sakura_nav_auth_cred_v1', JSON.stringify({ h: crypto.randomBytes(32).toString('hex') }));
+  storage.setItem('sakura_pet_v3', JSON.stringify({ schemaVersion: 3, enabled: true }));
   const context = { window: {}, localStorage: storage, Blob };
   vm.runInNewContext(fs.readFileSync('js/sync.js', 'utf8'), context);
   const { Sync, SyncUtils } = context.window;
@@ -60,10 +61,12 @@ test('cloud sync strips all sync credentials and login hashes while private back
   assert.equal(cloud.sync.webdav.pass, '');
   assert.equal(cloud.sync.gist.token, '');
   assert.equal(cloud.authCred, undefined);
+  assert.equal(cloud.pet, undefined);
   const backup = SyncUtils.collect(false);
   assert.equal(backup.ai.providers[0].apiKey, apiKey);
   assert.equal(backup.sync.webdav.pass, sync.webdav.pass);
   assert.ok(backup.authCred.h);
+  assert.equal(backup.pet, undefined);
   SyncUtils.apply(cloud);
   const restored = JSON.parse(storage.getItem('sakura_nav_sync_v1'));
   assert.equal(restored.webdav.pass, sync.webdav.pass);

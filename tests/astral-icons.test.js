@@ -13,6 +13,7 @@ test("provides the shared astral icon set used by navigation chrome", () => {
     assert.match(svg, /<svg[^>]+viewBox="0 0 24 24"/);
     assert.match(svg, /stroke="currentColor"/);
   }
+  assert.equal(AstralIcons.paths.pet, undefined);
 });
 
 test("wires the astral visual layer and local-site treatment into the app", () => {

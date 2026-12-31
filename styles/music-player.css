@@ -82,22 +82,60 @@ html body #music-panel {
   box-shadow: var(--ui-shadow, var(--glass-shadow));
 }
 
-/* Header & Album Cover */
+/* Desktop Docked Left Sidebar (Flush Full-Height) */
+html body #music-panel.is-docked {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: auto;
+  width: var(--wing-music-w, 368px);
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  z-index: 600;
+  border-radius: 0;
+  border-top: 0;
+  border-bottom: 0;
+  border-left: 0;
+  border-right: 1px solid var(--mp-border);
+  box-shadow: none;
+}
+
+/* Narrow-Viewport Overlay Drawer */
+html body.wing-overlay-music #music-panel {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: auto;
+  z-index: 2100;
+  width: min(380px, 92vw);
+  height: 100dvh;
+  max-height: 100dvh;
+  border-radius: 0;
+  border-top: 0;
+  border-bottom: 0;
+  border-left: 0;
+  box-shadow: 12px 0 36px rgba(10, 18, 34, 0.22);
+}
+
+/* Header & Album Cover — minimalist ghost icon row */
 html body #music-panel .music-head {
   position: relative;
   z-index: 3;
-  background: var(--mp-soft);
+  background: var(--mp-surface);
   border-bottom: 1px solid var(--mp-border);
-  padding: 12px 14px;
-  gap: 10px;
+  padding: 11px 12px 9px;
+  gap: 8px;
 }
 
 html body #music-panel .music-cover-wrap {
   position: relative;
-  width: 42px;
-  height: 42px;
-  flex: 0 0 42px;
-  border-radius: 10px;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  border-radius: 9px;
   overflow: hidden;
   display: grid;
   place-items: center;
@@ -130,26 +168,28 @@ html body #music-panel .music-cover:not([hidden]) ~ .music-logo {
 }
 
 html body #music-panel .music-logo {
-  font-size: 19px;
+  font-size: 18px;
   color: var(--mp-accent);
   transition: opacity 160ms ease;
 }
 
 html body #music-panel .music-tool.icon-btn.small {
-  background: var(--mp-surface);
+  background: transparent;
   color: var(--mp-muted);
-  border: 1px solid var(--mp-border);
+  border: 1px solid transparent;
+  box-shadow: none;
+  border-radius: 7px;
 }
 
 html body #music-panel .music-tool.icon-btn.small:hover {
   background: var(--mp-tint);
   color: var(--mp-accent);
-  border-color: color-mix(in srgb, var(--mp-accent) 36%, var(--mp-border));
+  border-color: transparent;
 }
 
 html body #music-panel .music-close-btn:hover {
   color: var(--mp-danger) !important;
-  border-color: color-mix(in srgb, var(--mp-danger) 40%, var(--mp-border));
+  border-color: transparent;
   background: var(--mp-danger-bg);
 }
 
@@ -824,7 +864,7 @@ html body #music-panel .music-list-count {
 }
 
 .music-pl-filter-row {
-  padding: 0 14px 6px;
+  padding: 0 14px 8px;
   flex-shrink: 0;
 }
 
@@ -832,16 +872,9 @@ html body #music-panel .music-list-count {
   display: none;
 }
 
-html body #music-panel .music-list-filter {
+html body #music-panel .music-pl-search.nav-search {
   width: 100%;
-  min-height: 32px;
-  height: 32px;
-  padding: 4px 10px;
-  font-size: 12px;
-  border-radius: 8px;
-  background: var(--mp-soft);
-  color: var(--mp-text);
-  border: 1px solid var(--mp-border);
+  flex: 0 0 auto;
 }
 
 html body #music-panel .music-list {
@@ -1008,6 +1041,13 @@ html body #dialog-music-search .mlx-empty-note {
   color: var(--mp-muted);
 }
 
+html body #dialog-music-search .mlx-empty,
+html body #dialog-music-sources .mlx-src-empty {
+  border: 1px solid var(--mp-border);
+  background: var(--mp-soft);
+  border-radius: 12px;
+}
+
 html body #dialog-music-search .mlx-hit-name {
   color: var(--mp-text);
 }
@@ -1029,11 +1069,11 @@ html body #dialog-music-search .mlx-q-clear {
   flex-shrink: 0;
   padding: 0;
   border: 0;
-  border-radius: 50%;
+  border-radius: 7px;
   background: transparent;
   color: var(--mp-muted);
   cursor: pointer;
-  transition: background-color 150ms ease, color 150ms ease;
+  transition: background-color 140ms var(--ui-ease, ease), color 140ms var(--ui-ease, ease);
 }
 
 html body #dialog-music-search .mlx-q-clear[hidden] {
@@ -1041,8 +1081,8 @@ html body #dialog-music-search .mlx-q-clear[hidden] {
 }
 
 html body #dialog-music-search .mlx-q-clear:hover {
-  background: var(--mp-hover);
-  color: var(--mp-text);
+  background: var(--mp-tint);
+  color: var(--mp-accent);
 }
 
 html body #dialog-music-search .mlx-q-clear .ui-ico {

@@ -40,6 +40,7 @@
           const baseVal = (append && targetEl._baseVal != null) ? targetEl._baseVal : "";
           const v = (append ? baseVal + (baseVal && (finalText || interim) ? " " : "") : "") + finalText + interim;
           targetEl.value = v;
+          targetEl.dispatchEvent(new Event("input", { bubbles: true }));
         };
         rec.onerror = () => { toast("语音识别错误"); };
         rec.onend = () => {

@@ -3004,13 +3004,22 @@
         const ok = downloadText(`${safeFileName(t.name)}.lrc`, text);
         toast(ok ? `已导出《${t.name}》歌词` : "导出失败");
       });
+      on($("#music-lyric-toggle"), "click", () => {
+        const drawer = $("#music-lyric-drawer");
+        const btn = $("#music-lyric-toggle");
+        if (!drawer || !btn) return;
+        const open = drawer.hidden;
+        drawer.hidden = !open;
+        setAttr(btn, "aria-expanded", String(open));
+        toggleClass(btn, "is-active", open);
+      });
       on($("#music-stage-expand"), "click", () => {
         this._stageExpanded = !this._stageExpanded;
         toggleClass($("#music-panel"), "is-stage-expanded", this._stageExpanded);
         const btn = $("#music-stage-expand");
         if (btn) {
           setAttr(btn, "aria-pressed", String(this._stageExpanded));
-          btn.textContent = this._stageExpanded ? "收起歌词" : "展开歌词";
+          btn.textContent = this._stageExpanded ? "收起" : "展开";
         }
       });
     },
@@ -3234,6 +3243,7 @@
       p.hidden = false;
       $("#music-fab")?.classList?.add?.("active");
       document.body?.classList?.add?.("music-open");
+      emit("music:visibility", { open: true });
       this.render();
       this.renderLyrics();
       const track = Music.currentTrack();
@@ -3251,6 +3261,7 @@
       if (p) p.hidden = true;
       $("#music-fab")?.classList?.remove?.("active");
       document.body?.classList?.remove?.("music-open");
+      emit("music:visibility", { open: false });
       this.stopVisualizer();
       const restore = this._prevFocus && this._prevFocus.isConnected ? this._prevFocus : $("#music-fab");
       this._prevFocus = null;

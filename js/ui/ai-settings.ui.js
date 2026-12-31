@@ -31,6 +31,10 @@ window.createAISettingsUI = function (ctx) {
       : "已关闭智能模式");
   });
 
+  function notifyConfigChanged() {
+    try { document.dispatchEvent(new CustomEvent("ai:config-changed")); } catch (_) {}
+  }
+
   function renderAIProviders() {
     const list = $("#ai-providers-list");
     const curId = AI.AIStore.data.currentProviderId;
@@ -39,10 +43,11 @@ window.createAISettingsUI = function (ctx) {
         <span class="name">${escapeHtml(p.name)}</span>
         <span class="meta">${escapeHtml(p.baseUrl)}${p.models?.length ? ` · ${p.models.length} 模型` : ""}</span>
         <div class="actions">
-          <button data-act="use">${p.id === curId ? "当前" : "选用"}</button>
-          <button data-act="fetch">刷新模型</button>
-          <button data-act="edit">编辑</button>
-          <button data-act="del">删除</button>
+          <button type="button" data-act="use">${p.id === curId ? "当前" : "选用"}</button>
+          <button type="button" data-act="test">测试</button>
+          <button type="button" data-act="fetch">刷新模型</button>
+          <button type="button" data-act="edit">编辑</button>
+          <button type="button" data-act="del">删除</button>
         </div>
       </div>
     `).join("") || `<div class="hint">暂无供应商，点击下方"添加"。</div>`;
@@ -57,12 +62,34 @@ window.createAISettingsUI = function (ctx) {
     if (!p) return;
     const act = btn.dataset.act;
     if (act === "use") {
-      AI.AIStore.data.currentProviderId = id;
-      AI.AIStore.data.currentModel = p.defaultModel || (p.models || [])[0] || "";
-      AI.AIStore.save();
+      if (typeof AI.AIStore.selectModel === "function") {
+        AI.AIStore.selectModel(id, p.defaultModel || (p.models || [])[0] || "");
+      } else {
+        AI.AIStore.data.currentProviderId = id;
+        AI.AIStore.data.currentModel = p.defaultModel || (p.models || [])[0] || "";
+        AI.AIStore.save();
+      }
       renderAIProviders();
       UIAI.refreshModelOptions();
+      notifyConfigChanged();
+    } else if (act === "test") {
+      const originLabel = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "测试中…";
+      try {
+        const res = typeof AI.testProvider === "function"
+          ? await AI.testProvider(p)
+          : { count: (await AI.fetchModels(p)).length, latencyMs: 0 };
+        const ms = res.latencyMs ? ` · ${res.latencyMs}ms` : "";
+        toast(`连通正常：${p.name}（${res.count} 个模型${ms}）`);
+      } catch (err) {
+        toast("连接失败：" + String(err?.message || err).slice(0, 100), 4000);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = originLabel;
+      }
     } else if (act === "fetch") {
+      btn.disabled = true;
       btn.textContent = "…";
       try {
         const ms = await AI.fetchModels(p);
@@ -71,19 +98,27 @@ window.createAISettingsUI = function (ctx) {
         toast(`已加载 ${ms.length} 个模型`);
         renderAIProviders();
         UIAI.refreshModelOptions();
+        notifyConfigChanged();
       } catch (err) {
         toast("拉取失败：" + err.message.slice(0, 80), 3500);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "刷新模型";
       }
-      btn.textContent = "刷新模型";
     } else if (act === "edit") {
       openProviderDialog(p);
     } else if (act === "del") {
       if (!confirm(`删除供应商 "${p.name}"？`)) return;
       AI.AIStore.data.providers = AI.AIStore.data.providers.filter((x) => x.id !== id);
-      if (AI.AIStore.data.currentProviderId === id) AI.AIStore.data.currentProviderId = (AI.AIStore.data.providers[0] || {}).id || "";
+      if (AI.AIStore.data.currentProviderId === id) {
+        const nextP = AI.AIStore.data.providers[0] || null;
+        AI.AIStore.data.currentProviderId = nextP?.id || "";
+        AI.AIStore.data.currentModel = nextP?.defaultModel || nextP?.models?.[0] || "";
+      }
       AI.AIStore.save();
       renderAIProviders();
       UIAI.refreshModelOptions();
+      notifyConfigChanged();
     }
   });
 
@@ -211,6 +246,7 @@ window.createAISettingsUI = function (ctx) {
     Dlg.close(dlgProvider);
     renderAIProviders();
     UIAI.refreshModelOptions();
+    notifyConfigChanged();
   });
 
   // ---- Personas ----
@@ -241,6 +277,7 @@ window.createAISettingsUI = function (ctx) {
       AI.AIStore.save();
       renderAIPersonas();
       UIAI.refreshPersonaOptions();
+      notifyConfigChanged();
     } else if (act === "edit") openPersonaDialog(p);
     else if (act === "del") {
       if (!confirm(`删除角色 "${p.name}"？`)) return;
@@ -249,6 +286,7 @@ window.createAISettingsUI = function (ctx) {
       AI.AIStore.save();
       renderAIPersonas();
       UIAI.refreshPersonaOptions();
+      notifyConfigChanged();
     }
   });
 
@@ -278,6 +316,7 @@ window.createAISettingsUI = function (ctx) {
     Dlg.close(dlgPersona);
     renderAIPersonas();
     UIAI.refreshPersonaOptions();
+    notifyConfigChanged();
   });
 
 

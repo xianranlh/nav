@@ -49,7 +49,6 @@
       chat: JSON.parse(localStorage.getItem("sakura_nav_chat_v1") || "null"),
       weather: JSON.parse(localStorage.getItem("sakura_nav_weather_v1") || "null"),
       music: JSON.parse(localStorage.getItem("sakura_nav_music_v1") || "null"),
-      pet: JSON.parse(localStorage.getItem("sakura_pet_v3") || localStorage.getItem("sakura_pet_v2") || "null"),
       sync: JSON.parse(localStorage.getItem("sakura_nav_sync_v1") || "null"),
       // 提醒事项 v2（v1.20.0+）+ 兼容老 v1 数据
       todos: JSON.parse(localStorage.getItem("sakura_nav_todos_v2") || "null"),
@@ -124,11 +123,7 @@
     if ("chat" in data) set("sakura_nav_chat_v1", data.chat);
     if ("weather" in data) set("sakura_nav_weather_v1", data.weather);
     if ("music" in data) set("sakura_nav_music_v1", data.music);
-    if ("pet" in data) {
-      const petKey = data.pet?.schemaVersion === 3 ? "sakura_pet_v3" : "sakura_pet_v2";
-      set(petKey, data.pet);
-      if (petKey === "sakura_pet_v3") localStorage.removeItem("sakura_pet_v2");
-    }
+    // 旧备份可能仍含已下线功能的数据字段：未列出的字段一律静默忽略，不写入、不报错。
     if ("sync" in data) {
       const incoming = data.sync && JSON.parse(JSON.stringify(data.sync));
       const local = JSON.parse(localStorage.getItem("sakura_nav_sync_v1") || "null");

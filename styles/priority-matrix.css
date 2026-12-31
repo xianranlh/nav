@@ -1,6 +1,29 @@
 /* A shared 2 × 2 planning surface for reminders and calendar occurrences. */
 .priority-home[hidden] { display: none; }
 html body .priority-home { margin: 0 0 20px; padding: 20px; color: var(--ui-text); }
+html body .priority-home.is-empty {
+  padding: 8px 14px;
+  min-height: 44px;
+  border-radius: 12px;
+}
+.priority-home.is-empty .priority-home-head {
+  margin-bottom: 0;
+  gap: 10px;
+}
+.priority-home.is-empty .priority-home-head p,
+.priority-home.is-empty .priority-board {
+  display: none;
+}
+.priority-home.is-empty .priority-home-head h2 {
+  font-size: 13px;
+  font-weight: 600;
+  gap: 6px;
+}
+.priority-home.is-empty .priority-home-actions button {
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
 .priority-home-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
 .priority-home-head h2 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; margin: 0; font-size: 19px; font-weight: 650; }
 .priority-home-head p { margin: 6px 0 0; color: var(--ui-muted); font-size: 13px; }
@@ -46,25 +69,24 @@ html body .priority-dialog .priority-source { display: flex; flex-direction: row
 .priority-toolbar > button { align-self: center; min-height: 40px; }
 .priority-source select { width: auto; }
 .priority-search { display: flex; flex: 1; min-width: 180px; position: relative; }
-html body .priority-search input { width: 100%; padding-right: 36px; }
-.priority-dialog input::placeholder { color: var(--ui-muted); opacity: 1; }
-.priority-search button { position: absolute; right: 4px; top: 4px; height: 32px; width: 32px; border: 0; border-radius: 6px; background: var(--ui-soft); color: var(--ui-muted); font-size: 20px; cursor: pointer; }
-.priority-search button[hidden] { display: none; }
-.priority-add-form { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; padding: 12px; border: 1px solid var(--ui-border); border-radius: 10px; background: var(--ui-soft); }
+.priority-dialog input::placeholder { color: var(--ui-muted); opacity: 0.88; }
+.priority-add-form { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; padding: 12px; border: 1px solid var(--ui-border); border-radius: 12px; background: var(--ui-soft); }
 .priority-add-form input { min-width: 0; }
-html body .priority-dialog :is(input, select), html body .priority-fields select { min-height: 40px; border: 1px solid var(--ui-border); border-radius: 8px; background: var(--ui-surface); color: var(--ui-text); font: inherit; font-size: 13px; padding: 8px 10px; min-width: 0; }
+html body .priority-dialog :is(input:not(.nav-search__input), select), html body .priority-fields select { min-height: 40px; border: 1px solid var(--ui-border); border-radius: 10px; background-color: var(--ui-soft); color: var(--ui-text); font: inherit; font-size: 13px; padding: 8px 10px; min-width: 0; }
+html body .priority-dialog .priority-add-form :is(input, select) { background-color: var(--ui-surface); }
+html body .priority-dialog :is(input:not(.nav-search__input), select):is(:focus, :focus-visible), html body .priority-fields select:is(:focus, :focus-visible) { outline: none; background-color: var(--ui-surface); border-color: color-mix(in srgb, var(--ui-accent) 72%, var(--ui-border)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-accent) 12%, transparent); }
 html body .priority-dialog button { font-family: inherit; }
 html body .priority-dialog .priority-move { display: flex; flex-direction: row; align-items: center; gap: 8px; margin-top: 8px; color: var(--ui-muted); font-size: 11px; }
-html body .priority-move select { min-height: 32px; max-width: 100%; width: auto; font-size: 11px; padding: 4px 6px; background: var(--ui-soft); }
+html body .priority-move select { min-height: 32px; max-width: 100%; width: auto; font-size: 11px; padding: 4px 8px; border-radius: 8px; background-color: var(--ui-soft); }
 .priority-status { margin: 0; color: var(--ui-muted); font-size: 12px; line-height: 1.6; }
 .priority-rules { font-size: 12px; color: var(--ui-muted); line-height: 1.7; }
 .priority-rules summary { cursor: pointer; padding: 6px 0; }
 .priority-rules p { margin: 6px 0; }
-.priority-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; border: 1px solid var(--ui-border); border-radius: 10px; padding: 12px; }
+.priority-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; border: 1px solid var(--ui-border); border-radius: 12px; padding: 12px; }
 .priority-fields legend { color: var(--ui-text); font-size: 13px; padding: 0 6px; }
 .priority-fields label { display: flex; flex-direction: column; gap: 6px; color: var(--ui-muted); font-size: 12px; min-width: 0; }
 .priority-fields select { width: 100%; }
-:is(.priority-home, .priority-dialog, .priority-fields) :is(button, select, input, summary):focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 3px; }
+:is(.priority-home, .priority-dialog, .priority-fields) :is(button, summary):focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
 @media (min-width: 901px) {
   .priority-dialog .priority-board { height: clamp(360px, 56dvh, 580px); }
   .priority-dialog .priority-quadrant { display: flex; flex-direction: column; min-height: 0; }

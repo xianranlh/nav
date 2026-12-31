@@ -1758,7 +1758,7 @@
     const heading = document.querySelector("#login-overlay .login-card h2");
     if (heading) heading.textContent = t;
     const brand = document.querySelector("#brand-title");
-    if (brand) brand.textContent = t + " · ASTRAL NAV";
+    if (brand) brand.textContent = t;
   }
 
   function applyTheme() {
@@ -3049,11 +3049,9 @@
     }
     window.addEventListener("offline", () => {
       show();
-      try { window.SakuraPet?.Status?.set("offline"); } catch (_) {}
     });
     window.addEventListener("online", () => {
       hide();
-      try { window.SakuraPet?.Status?.pulse("done", "已恢复联网", 2000); } catch (_) {}
       // 网络恢复时让 sakura-remote 重新尝试一次（如果它处于待发送状态）
       if (window.SakuraRemote && typeof SakuraRemote.pushNow === "function" && SakuraRemote.isRemote && SakuraRemote.isRemote()) {
         SakuraRemote.pushNow().then(() => {

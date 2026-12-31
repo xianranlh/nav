@@ -47,11 +47,9 @@
 #dialog-knowledge .knowledge-head .close-btn { color: var(--kb-muted); background: var(--kb-side); border: 0; box-shadow: none; min-width: 36px; min-height: 36px; }
 #dialog-knowledge .knowledge-body { grid-template-columns: 252px minmax(0, 1fr); gap: 0; }
 #dialog-knowledge .knowledge-sidebar { padding: 20px 14px; background: var(--kb-side); border-color: var(--kb-line); }
-#dialog-knowledge .knowledge-search { padding: 4px 6px 4px 10px; gap: 6px; background: var(--kb-bg); border: 1px solid var(--kb-line); border-radius: 8px; box-shadow: none; }
-#dialog-knowledge .knowledge-search input { font-size: 13px; background: transparent; box-shadow: none; border-radius: 0; }
-#dialog-knowledge .knowledge-search:focus-within { outline: 2px solid var(--kb-accent); outline-offset: 2px; }
+#dialog-knowledge .knowledge-search { padding: 3px 4px 3px 9px; gap: 6px; background: var(--kb-bg); border: 1px solid var(--kb-line); border-radius: 9px; box-shadow: none; }
+#dialog-knowledge .knowledge-search input { font-size: 12.5px; background: transparent; box-shadow: none; border-radius: 0; }
 #dialog-knowledge .knowledge-search input:focus { outline: none; }
-#dialog-knowledge .knowledge-search button { padding: 0 6px; color: var(--kb-accent); background: transparent; border: 0; }
 #dialog-knowledge .knowledge-all { display: flex; align-items: center; justify-content: space-between; width: 100%; margin: 18px 0 24px; padding: 11px 12px; border: 0; border-radius: 8px; background: transparent; color: var(--kb-text); font: inherit; font-size: 14px; cursor: pointer; text-align: left; }
 #dialog-knowledge .knowledge-all[aria-current] { background: color-mix(in srgb, var(--kb-accent) 10%, var(--kb-bg)); color: var(--kb-accent); font-weight: 600; }
 #dialog-knowledge .knowledge-all span { font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -66,7 +64,8 @@
 #dialog-knowledge .knowledge-toolbar strong { font-size: 17px; font-weight: 600; }
 #dialog-knowledge .knowledge-toolbar span { font-size: 12px; margin-top: 6px; }
 #dialog-knowledge .knowledge-toolbar button,
-#dialog-knowledge #knowledge-sort { min-height: 34px; border: 1px solid var(--kb-line); border-radius: 7px; background: var(--kb-bg); color: var(--kb-muted); font-size: 12px; padding: 6px 9px; box-shadow: none; }
+#dialog-knowledge #knowledge-sort { min-height: 34px; border: 1px solid var(--kb-line); border-radius: 8px; background-color: var(--kb-side); color: var(--kb-text); font-size: 12px; padding: 6px 10px; box-shadow: none; }
+#dialog-knowledge #knowledge-sort:is(:focus, :focus-visible) { outline: none; background-color: var(--kb-bg); border-color: color-mix(in srgb, var(--kb-accent) 72%, var(--kb-line)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--kb-accent) 12%, transparent); }
 #dialog-knowledge [hidden] { display: none !important; }
 #dialog-knowledge .knowledge-results { display: flex; flex-direction: column; gap: 0; padding: 0 26px 24px; overflow: auto; }
 #dialog-knowledge .knowledge-result-card { flex: 0 0 auto; min-height: 0; border: 0; border-bottom: 1px solid var(--kb-line); border-radius: 0; background: var(--kb-bg); box-shadow: none; }
@@ -85,7 +84,7 @@
 #dialog-knowledge .knowledge-reader-content { padding: 12px 0 24px; background: transparent; border: 0; border-radius: 0; color: var(--kb-text); font-size: 15px; line-height: 1.85; overflow-wrap: anywhere; }
 #dialog-knowledge .knowledge-reader-relations section { border-radius: 8px; background: var(--kb-side); }
 #dialog-knowledge .knowledge-pagination { display: flex; align-items: center; gap: 10px; padding-top: 20px; color: var(--kb-muted); font-size: 12px; }
-#dialog-knowledge :is(button, a, select):focus-visible { outline: 2px solid var(--kb-accent); outline-offset: 2px; }
+#dialog-knowledge :is(button, a):focus-visible { outline: 2px solid var(--kb-accent); outline-offset: 2px; }
 @media (max-width: 800px) {
   #dialog-knowledge { height: calc(100dvh - 16px); border-radius: 12px; }
   #dialog-knowledge .knowledge-body { display: flex; flex-direction: column; overflow: hidden; }

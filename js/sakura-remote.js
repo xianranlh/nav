@@ -51,13 +51,6 @@
     finally { suppressPush = false; }
   }
 
-  function emitPetEvent(name, detail) {
-    try {
-      if (window.SakuraPetEvents?.emit) window.SakuraPetEvents.emit(name, detail || {});
-      else window.dispatchEvent(new CustomEvent("sakura-pet-cmd", { detail }));
-    } catch (_) {}
-  }
-
   function listLegacyBusinessKeys() {
     const keys = [];
     try {
@@ -177,13 +170,11 @@
     clearTimeout(pushTimer);
     pushTimer = setTimeout(() => {
       pushTimer = null;
-      emitPetEvent("nav:sync:start", { detail: "同步数据" });
       putCurrentBundle().then(() => {
         if (consecutivePutFailures > 0) {
           consecutivePutFailures = 0;
           if (window.toast) window.toast("已重新连接到服务端，数据同步恢复正常");
         }
-        emitPetEvent("nav:sync:done", { detail: "已同步", ttl: 1600 });
       }).catch((e) => {
         if (conflict) return;
         consecutivePutFailures += 1;
@@ -191,8 +182,6 @@
         if (consecutivePutFailures >= 3 && window.toast) {
           window.toast("数据同步连续失败，可能网络异常或服务端不可达。改动暂存内存，恢复后会自动重传。", 5000);
         }
-        if (consecutivePutFailures >= 2) emitPetEvent("nav:sync:error", { detail: "同步失败", ttl: 2800 });
-        else window.SakuraPetEvents?.bus?.clear("sync");
         console.warn("[sakura-remote] PUT failed (retry " + consecutivePutFailures + "x):", e?.message || e);
       });
     }, 1000);
@@ -432,16 +421,6 @@
     pushNow,
     pullNow,
     hasConflict: () => conflict,
-    // Another tab already saved this preference; update this tab's cache without a second PUT.
-    acceptPetConfig(config) {
-      if (storageMode !== "remote" || config?.schemaVersion !== 3) return false;
-      const key = "sakura_pet_v3";
-      let previous = null;
-      try { previous = JSON.parse(mem.get(key) || "null"); } catch (_) {}
-      if (Number(previous?.updatedAt || 0) > Number(config.updatedAt || 0)) return false;
-      mem.set(key, JSON.stringify(config));
-      return true;
-    },
     _getBrowserLocalItem: (key) => realGetItem.call(window.localStorage, key),
     _removeBrowserLocalItem: (key) => realRemoveItem.call(window.localStorage, key),
     _purgeLegacyBusinessStorage: purgeLegacyBusinessStorage,

@@ -16,7 +16,7 @@ function fixture() {
     sendBtn: {}, stopBtn: {}, tipEl: { classList: classes },
     AbortController, Event, setTimeout: () => 0,
     scrollToBottom() {}, renderAttachments() {}, autoResize() {}, renderMessages() {},
-    saveDraft() {}, syncComposer() {}, emitPetEvent() {}, refreshModelStatus() {}, toast() {},
+    saveDraft() {}, syncComposer() {}, refreshModelStatus() {}, toast() {},
     scheduleLastBubbleRender() {}, formatAIError: e => e.message,
     AI: {
       AIStore: store, upstreamMap: {}, cooldownLedger: {},

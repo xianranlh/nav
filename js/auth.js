@@ -179,7 +179,8 @@
       }
       return realFetch(input, init).then((r) => {
         const path = new URL(typeof input === "string" ? input : input.url, location.href).pathname;
-        if (r.status === 401 && !path.startsWith("/api/auth/login") && getToken() && !reloading) {
+        const isUpstreamProxy = r.headers?.get("x-sakura-proxy-upstream") === "1";
+        if (r.status === 401 && !path.startsWith("/api/auth/login") && !isUpstreamProxy && getToken() && !reloading) {
           reloading = true;
           clearToken();
           if (window.toast) window.toast("登录已过期，请重新登录");

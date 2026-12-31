@@ -8,12 +8,14 @@ html[data-visual-theme="q-anime"] {
   --accent-rgb: 196, 168, 232;
 
   --text: #4a3a5e;
-  --text-soft: #7a6a8e;
-  --text-faint: #a394b8;
+  --text-soft: #6d5c82;
+  --text-faint: #8e7ea4;
 
+  --glass-bg: rgba(255, 250, 255, 0.76);
+  --glass-border: rgba(196, 168, 232, 0.36);
   --glass-shadow: 0 6px 22px rgba(196, 168, 232, 0.18);
-  --card-bg: rgba(255, 250, 253, 0.7);
-  --card-hover: rgba(255, 250, 253, 0.9);
+  --card-bg: rgba(255, 250, 253, 0.72);
+  --card-hover: rgba(255, 250, 253, 0.92);
   --card-border: rgba(196, 168, 232, 0.35);
 
   --radius-lg: 28px;
@@ -32,7 +34,10 @@ html[data-visual-theme="q-anime"] {
 html[data-visual-theme="q-anime"][data-theme="dark"] {
   --text: #ece4f5;
   --text-soft: #c8b8d8;
-  --text-faint: #9888a8;
+  --text-faint: #9f8fb2;
+  --glass-bg: rgba(34, 26, 52, 0.8);
+  --glass-border: rgba(196, 168, 232, 0.26);
+  --glass-shadow: 0 8px 26px rgba(8, 6, 20, 0.4);
   --card-bg: rgba(48, 40, 64, 0.55);
   --card-hover: rgba(60, 52, 80, 0.78);
   --card-border: rgba(196, 168, 232, 0.25);
@@ -68,5 +73,33 @@ html[data-visual-theme="q-anime"] .btn-primary {
 }
 html[data-visual-theme="q-anime"] .ai-fab,
 html[data-visual-theme="q-anime"] .music-fab {
-  box-shadow: 0 10px 28px rgba(196, 168, 232, 0.4);
+  box-shadow: 0 10px 28px rgba(196, 168, 232, 0.36);
+}
+
+/* 极简贴边侧栏与雾紫轻浮控件 */
+html[data-visual-theme="q-anime"] body #music-fab,
+html[data-visual-theme="q-anime"] body #ai-fab {
+  background: linear-gradient(135deg, rgba(255, 250, 254, 0.92), rgba(242, 234, 255, 0.92));
+  color: var(--text);
+  border: 1px solid rgba(196, 168, 232, 0.42);
+  box-shadow: 0 6px 18px rgba(196, 168, 232, 0.22);
+}
+html[data-visual-theme="q-anime"][data-theme="dark"] body #music-fab,
+html[data-visual-theme="q-anime"][data-theme="dark"] body #ai-fab,
+html[data-visual-theme="q-anime"][data-theme="dark"] body #nav-mini-player {
+  background: linear-gradient(135deg, rgba(46, 35, 68, 0.94), rgba(32, 38, 66, 0.94));
+  border-color: rgba(196, 168, 232, 0.3);
+  box-shadow: 0 8px 24px rgba(8, 6, 20, 0.4);
+}
+html[data-visual-theme="q-anime"] body #nav-mini-player {
+  background: linear-gradient(135deg, rgba(255, 250, 254, 0.94), rgba(242, 234, 255, 0.94));
+  border: 1px solid rgba(196, 168, 232, 0.4);
+  border-radius: 14px;
+  box-shadow: 0 8px 22px rgba(196, 168, 232, 0.22);
+}
+html[data-visual-theme="q-anime"] body #music-panel.is-docked,
+html[data-visual-theme="q-anime"] body #ai-panel.is-docked {
+  border-radius: 0;
+  border-color: var(--glass-border);
+  box-shadow: none;
 }

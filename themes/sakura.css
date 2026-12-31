@@ -20,3 +20,29 @@ html[data-visual-theme="sakura"] .topbar-btn:hover,
 html:not([data-visual-theme]) .topbar-btn:hover {
   color: var(--accent);
 }
+
+/* 极简贴边侧栏与轻浮胶囊樱粉适配 */
+html:is([data-visual-theme="sakura"], :not([data-visual-theme])) body #music-fab,
+html:is([data-visual-theme="sakura"], :not([data-visual-theme])) body #ai-fab {
+  background: color-mix(in srgb, var(--ui-surface) 90%, var(--accent-soft));
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--ui-border));
+  box-shadow: 0 4px 16px rgba(var(--accent-rgb), 0.14);
+}
+html:is([data-visual-theme="sakura"], :not([data-visual-theme]))[data-theme="dark"] body #music-fab,
+html:is([data-visual-theme="sakura"], :not([data-visual-theme]))[data-theme="dark"] body #ai-fab,
+html:is([data-visual-theme="sakura"], :not([data-visual-theme]))[data-theme="dark"] body #nav-mini-player {
+  background: rgba(36, 26, 42, 0.9);
+  border-color: rgba(255, 194, 214, 0.2);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.36);
+}
+html:is([data-visual-theme="sakura"], :not([data-visual-theme])) body #nav-mini-player {
+  background: color-mix(in srgb, var(--ui-surface) 92%, var(--accent-soft));
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--ui-border));
+  box-shadow: 0 8px 22px rgba(var(--accent-rgb), 0.14);
+}
+html:is([data-visual-theme="sakura"], :not([data-visual-theme])) body #music-panel.is-docked,
+html:is([data-visual-theme="sakura"], :not([data-visual-theme])) body #ai-panel.is-docked {
+  border-radius: 0;
+  border-color: color-mix(in srgb, var(--accent) 16%, var(--ui-border));
+  box-shadow: none;
+}

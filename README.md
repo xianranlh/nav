@@ -23,11 +23,9 @@
 - 全站弹窗、音乐和 AI 面板的关闭入口改用同一套星轨舱门式按钮，并补齐手机端固定位置、键盘焦点和减弱动画适配。
 - 首页、网址过滤、搜歌、城市、会话、图库、待办和知识库共用搜索控件，统一图标、边框、聚焦状态和清除按钮；清除后保留输入焦点，手机端使用 16px 输入文字。
 
-### v1.24.3 — 最近使用持久化与星轨桌宠
+### v1.24.3 — 最近使用持久化
 
 - “最近使用”扩展为 20 条并在单卡场景铺满页面；点击后立即提交服务端，刷新不再丢失记录。
-- 桌宠新增可见的站岗 / 巡逻切换、三档首页尺寸、位置重置和首页快捷操作，越界位置会自动校正。
-- 桌宠配置纳入服务端数据共享，设置页与预览场地升级为深蓝星轨视觉，并保留旧配置自动迁移。
 
 ### v1.24.2 — Windows EXE 与 macOS DMG
 
@@ -42,7 +40,7 @@
 
 ### v1.24.0 — 星轨视觉与布局优化
 
-- 全新原创宇宙列车 / 星轨导航品牌图标，统一用于网页标题、登录页、PWA 安装包和桌宠页。
+- 全新原创宇宙列车 / 星轨导航品牌图标，统一用于网页标题、登录页与 PWA 安装包。
 - 首页核心操作换为深蓝、星光与金色金属语言的线性 SVG 图标；本机 / 本地 / 内网站点分组自动使用“空间站”标识和星轨图标框。
 - 重排顶栏、工具栏、天气卡与网址卡尺寸：宽屏天气不再被压缩，图标卡由僵硬正方形改为更适合导航的横向比例，移动端固定三列并收紧空白。
 
@@ -553,7 +551,7 @@ nav/
 | `GET /api/ai-settings` / `PUT /api/ai-settings` | AI 配置独立存储（不进 bundle） |
 | `GET /api/inventory` / `GET /api/storage-stats` | 数据管理面板用的存储清单与统计 |
 | `GET /api/data/key/:key` / `DELETE /api/data/key/:key` | 单个 bundle key 的下载与删除 |
-| `POST /api/media/{bg,music,lrc,pet}` | 媒体文件上传；宠物仅允许 PNG/JPEG/WebP、最大 5 MiB |
+| `POST /api/media/{bg,music,lrc}` | 媒体文件上传（背景 / 音乐 / 歌词） |
 | `GET /api/media/file/:cat/:filename` | 媒体文件直链读取 |
 | `DELETE /api/media/file/:cat/:filename` | 媒体文件删除 |
 | `GET /api/export` / `POST /api/import` | 整包 ZIP 备份导出 / 一键导入 |
@@ -615,8 +613,6 @@ OBSIDIAN_WRITE_ENABLED=false
 重建容器后，宿主 Vault 会只读挂载到 `/vaults`。多用户部署不要设置 `OBSIDIAN_SINGLE_USER_ID`，而是在挂载目录内准备 `user-1`、`user-2` 等子目录。Syncthing、Git、rclone、NAS 或其他 Vault 同步方式由部署者管理；闲然导航不实现 Obsidian Sync。
 
 接口与安全规则详见 [`docs/contracts/obsidian-nav-integration.md`](docs/contracts/obsidian-nav-integration.md)。首页“知识库”已接入星穹知识舱，支持状态、搜索、最近、固定、标签、安全结构化 Markdown、Wiki 出链/反链与登录态附件代理。原始 HTML、`javascript:` 链接和危险 SVG 会被阻止；普通图片与 PDF 校验后流式返回。Obsidian 桌面深链接与可选 Inbox 写入安排在后续 Wave。
-
-桌宠现已使用 v3 服务端配置：双击角色打开最多 4 项的快捷星轨，长按或右键可切换站岗/巡逻、静音对白、临时隐藏或进入设置；单击、双击、长按和拖动互斥，窄屏会自动采用安全站岗布局。
 
 ---
 

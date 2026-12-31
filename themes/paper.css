@@ -7,14 +7,14 @@ html[data-visual-theme="paper"] {
 
   --text: #3a2e22;
   --text-soft: #6a5a44;
-  --text-faint: #a08e74;
+  --text-faint: #8c7a60;
 
-  --glass-bg: rgba(252, 244, 226, 0.78);
-  --glass-border: rgba(176, 124, 79, 0.22);
-  --glass-shadow: 0 4px 14px rgba(80, 50, 20, 0.12);
+  --glass-bg: rgba(252, 244, 226, 0.84);
+  --glass-border: rgba(176, 124, 79, 0.24);
+  --glass-shadow: 0 4px 14px rgba(80, 50, 20, 0.11);
 
-  --card-bg: rgba(252, 244, 226, 0.86);
-  --card-hover: rgba(252, 244, 226, 1);
+  --card-bg: rgba(252, 244, 226, 0.88);
+  --card-hover: rgba(254, 248, 234, 1);
   --card-border: rgba(176, 124, 79, 0.28);
 
   --radius-lg: 6px;
@@ -33,11 +33,13 @@ html[data-visual-theme="paper"] {
 html[data-visual-theme="paper"][data-theme="dark"] {
   --text: #f0e8d4;
   --text-soft: #c8b89a;
-  --text-faint: #98886a;
-  --glass-bg: rgba(40, 32, 22, 0.78);
-  --glass-border: rgba(176, 124, 79, 0.32);
-  --card-bg: rgba(40, 32, 22, 0.85);
-  --card-hover: rgba(50, 40, 28, 0.95);
+  --text-faint: #9f8f72;
+  --glass-bg: rgba(40, 32, 22, 0.84);
+  --glass-border: rgba(176, 124, 79, 0.34);
+  --glass-shadow: 0 6px 20px rgba(0, 0, 0, 0.34);
+  --card-bg: rgba(40, 32, 22, 0.86);
+  --card-hover: rgba(52, 41, 29, 0.96);
+  --card-border: rgba(176, 124, 79, 0.34);
   --bg-gradient:
     radial-gradient(1100px 680px at 18% 12%, #2c241a 0%, transparent 60%),
     linear-gradient(160deg, #1c1610 0%, #2a2218 100%);
@@ -71,4 +73,37 @@ html[data-visual-theme="paper"] .gv-btn.is-active {
   background: var(--accent);
   color: #fff;
   box-shadow: none;
+}
+
+/* 极简贴边侧栏与纸质质感控件适配 */
+html[data-visual-theme="paper"] body #music-fab,
+html[data-visual-theme="paper"] body #ai-fab {
+  background: var(--card-hover);
+  color: var(--text);
+  border: 1px solid var(--card-border);
+  box-shadow: 0 4px 14px rgba(80, 50, 20, 0.12);
+}
+html[data-visual-theme="paper"] body #music-fab:hover,
+html[data-visual-theme="paper"] body #ai-fab:hover {
+  border-color: var(--accent);
+  color: var(--ui-accent);
+}
+html[data-visual-theme="paper"] body #nav-mini-player {
+  background: var(--card-hover);
+  border: 1px solid var(--card-border);
+  border-radius: 10px;
+  box-shadow: 0 6px 20px rgba(80, 50, 20, 0.14);
+}
+html[data-visual-theme="paper"] body #music-panel.is-docked,
+html[data-visual-theme="paper"] body #ai-panel.is-docked {
+  border-radius: 0;
+  border-color: var(--glass-border);
+  box-shadow: none;
+}
+html[data-visual-theme="paper"][data-theme="dark"] body #music-fab,
+html[data-visual-theme="paper"][data-theme="dark"] body #ai-fab,
+html[data-visual-theme="paper"][data-theme="dark"] body #nav-mini-player {
+  background: rgba(48, 38, 27, 0.94);
+  border-color: rgba(176, 124, 79, 0.42);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.36);
 }
