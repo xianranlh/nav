@@ -757,7 +757,7 @@ test("index.html and sw.js remove all pet references, expose wing labels, and un
   assert.doesNotMatch(html, /pet-widget\.css|id="btn-pet"|pet\.html|js\/pet-/i);
   assert.doesNotMatch(sw, /pet\.html|pet-studio|pet-widget|styles\/pet\.css|js\/pet-|assets\/pet\//i);
 
-  assert.match(sw, /const VERSION = "20261231-ai-arch-v2";/);
+  assert.match(sw, /const VERSION = "20261231-card-hover-v1";/);
   assert.match(sw, /const CACHE_VERSION = VERSION;/);
 
   // #music-fab & #ai-fab preserve SVG ui-ico and add .wing-fab-label
@@ -768,8 +768,9 @@ test("index.html and sw.js remove all pet references, expose wing labels, and un
   assert.match(aiFabBlock, /class="ai-fab-icon ui-ico"/);
   assert.match(aiFabBlock, /<span class="wing-fab-label">AI 对话<\/span>/);
 
-  // All updated static resources carry ?v=20261229-boxes-v1
+  // All updated static resources carry ?v=20261231-card-hover-v1
   const versionedAssets = [
+    "styles.css",
     "styles/knowledge.css",
     "styles/unified.css",
     "styles/navigation-home.css",
@@ -808,8 +809,8 @@ test("index.html and sw.js remove all pet references, expose wing labels, and un
   ];
   for (const asset of versionedAssets) {
     assert.ok(
-      html.includes(`${asset}?v=20261231-ai-arch-v2`),
-      `index.html should version ${asset} to 20261231-ai-arch-v2`,
+      html.includes(`${asset}?v=20261231-card-hover-v1`),
+      `index.html should version ${asset} to 20261231-card-hover-v1`,
     );
   }
 
@@ -1221,4 +1222,22 @@ test("minimalist layout enforces flush sidebars, frameless header, collapsible l
   assert.doesNotMatch(lyricCss, /:is\(select,\s*button\):focus-visible/, "lyric source select must use single focus ring without extra outline");
   assert.match(aiConvCss, /#ai-panel #ai-input:is\(:hover,\s*:focus,\s*:focus-visible\)[\s\S]*?outline:\s*none\s*!important/);
   assert.match(unifiedCss, /html body #dialog-todo #rem-add-input:is\(:hover,\s*:focus,\s*:focus-visible\)[\s\S]*?box-shadow:\s*none/);
+
+  // Site card grids must not use content-visibility:auto (implied paint containment clips hovered cards lifted via translateY)
+  const baseCss = fs.readFileSync(path.join(ROOT, "styles.css"), "utf8");
+  assert.doesNotMatch(
+    baseCss,
+    /#groups-container\s+\.cards\s*\{[^}]*content-visibility:\s*auto/,
+    "#groups-container .cards must not enable content-visibility:auto which clips lifted hover cards",
+  );
+  assert.doesNotMatch(
+    baseCss,
+    /\.cards\s*>\s*\.card\s*\{[^}]*content-visibility:\s*auto/,
+    ".cards > .card must not enable content-visibility:auto",
+  );
+  assert.match(
+    navCss,
+    /html body \.nav-focused \.cards\s*\{[\s\S]*?content-visibility:\s*visible;[\s\S]*?contain-intrinsic-size:\s*none;/,
+    "navigation-home.css must keep .cards paint containment visible for hover lifts",
+  );
 });

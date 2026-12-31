@@ -8003,15 +8003,8 @@ h1, h2, h3, .greet h1, .dialog-header h3, .music-title {
 }
 
 
-/* v1.21.1 guidelines: large list performance + scroll targets */
-.cards > .card {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 120px;
-}
-.cards[data-view="list"] > .card,
-.cards[data-view="details"] > .card {
-  contain-intrinsic-size: auto 48px;
-}
+/* v1.21.1 guidelines: scroll targets (do not set content-visibility:auto on .cards or .card,
+ * because implied paint containment clips hovered cards lifted via translateY and their box-shadows) */
 .music-track {
   contain-intrinsic-size: auto 44px;
 }
@@ -8028,8 +8021,7 @@ h1, h2, h3, .greet h1, .dialog-header h3, .music-title {
 
 /* v1.21.3 guidelines: list perf + long content */
 .ai-messages,
-.cal-day-list,
-#groups-container .cards {
+.cal-day-list {
   content-visibility: auto;
   contain-intrinsic-size: auto 400px;
 }

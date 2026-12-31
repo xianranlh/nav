@@ -1251,6 +1251,12 @@ html[data-visual-theme] body .nav-focused .group {
   -webkit-backdrop-filter: none;
 }
 
+html body .nav-focused .group.has-bg,
+html[data-visual-theme] body .nav-focused .group.has-bg {
+  padding: 12px 14px 14px;
+  border-radius: 14px;
+}
+
 html body .nav-focused .group-head {
   margin-bottom: 10px;
   gap: 6px;
@@ -1360,6 +1366,13 @@ html body .nav-focused .cards {
   --view-card-size: 92px;
   --view-icon: 28px;
   gap: 8px;
+  content-visibility: visible;
+  contain-intrinsic-size: none;
+}
+
+html body .nav-focused .cards > .card {
+  content-visibility: visible;
+  contain-intrinsic-size: none;
 }
 
 html body .nav-focused .cards[data-size="sm"] { --view-card-size: 76px; --view-icon: 24px; }

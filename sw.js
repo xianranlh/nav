@@ -4,7 +4,7 @@
  *   - favicon 图标（跨域）：cache-first，命中即返回，失败回网络
  *   - 其它（API、壁纸图等）：network-first，失败回缓存
  */
-const VERSION = "20261231-ai-arch-v2";
+const VERSION = "20261231-card-hover-v1";
 const CACHE_VERSION = VERSION;
 const CORE_CACHE = `sakura-nav-core-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `sakura-nav-runtime-${CACHE_VERSION}`;
@@ -24,7 +24,7 @@ const CORE_FILES = [
   `./js/ui/navigation-home.ui.js?v=${VERSION}`,
   "./",
   "./index.html",
-  "./styles.css?v=20261228-music-pro-2",
+  `./styles.css?v=${VERSION}`,
   "./styles/theme-tokens.css?v=20260921-unified2",
   `./styles/knowledge.css?v=${VERSION}`,
   `./styles/unified.css?v=${VERSION}`,
